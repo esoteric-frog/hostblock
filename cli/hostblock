@@ -79,22 +79,77 @@ def cmd_add(args):
         sys.exit(2)
 
 
+def describe(rule):
+    days = rule["days"]
+    when = "every day" if len(days) == 7 else ", ".join(d.capitalize() for d in days)
+    window = "%s %s-%s" % (when, rule["from"], rule["to"])
+    if rule["block"] == "during":
+        return "%s: blocked %s" % (rule["domain"], window)
+    return "%s: open only %s, blocked the rest of the time" % (rule["domain"], window)
+
+
+def _clock(iso):
+    return iso.replace("T", " ") if iso else "never"
+
+
+def cmd_schedule(args):
+    rule = {"domain": args.domain, "days": args.days, "from": args.start,
+            "to": args.end, "block": args.block}
+    check = request({"cmd": "schedule", "rule": rule, "check": True})
+    if not check.get("ok"):
+        die(check.get("error", "unknown error"), 2)
+    if check.get("already"):
+        print("already covered: %s (%s)" % (check["rule"]["domain"], check["already"]))
+        return
+    print(describe(check["rule"]))
+    print("This rule is permanent. It cannot be removed or loosened later.")
+    if not args.yes:
+        if not sys.stdin.isatty():
+            die("not a terminal: pass --yes to confirm", 2)
+        if input("Type yes to add it: ").strip().lower() != "yes":
+            die("not added")
+    resp = request({"cmd": "schedule", "rule": rule})
+    if not resp.get("ok"):
+        die(resp.get("error", "unknown error"), 2)
+    print("added. %s now." % ("Blocked" if resp.get("blockedNow") else "Open"))
+
+
+def cmd_blocked(args):
+    resp = request({"cmd": "blocked"})
+    if not resp.get("ok"):
+        die(resp.get("error", "unknown error"))
+    if args.json:
+        print(json.dumps(resp, indent=2))
+        return
+    for name in resp.get("names", []):
+        until = resp.get("until", {}).get(name)
+        print("%s  %s" % (name, "until " + _clock(until) if until else "permanent"))
+
+
 def cmd_list(args):
     resp = request({"cmd": "list"})
     if not resp.get("ok"):
         die(resp.get("error", "unknown error"))
     entries = resp.get("entries", [])
+    rules = resp.get("schedules", [])
     if args.json:
-        print(json.dumps(entries, indent=2))
+        print(json.dumps({"entries": entries, "schedules": rules}, indent=2))
         return
-    if not entries:
+    if not entries and not rules:
         print("nothing blocked yet")
         return
-    width = max(len(e["domain"]) for e in entries)
-    for entry in reversed(entries):
-        print("%-*s  %s  (%s)" % (width, entry["domain"], entry.get("added", "?"),
-                                  ", ".join(entry.get("names", []))))
-    print("\n%d blocked" % len(entries))
+    if entries:
+        width = max(len(e["domain"]) for e in entries)
+        for entry in reversed(entries):
+            print("%-*s  %s  (%s)" % (width, entry["domain"], entry.get("added", "?"),
+                                      ", ".join(entry.get("names", []))))
+    for r in rules:
+        if r.get("blockedNow"):
+            state = "blocked now, opens %s" % _clock(r.get("nextChange"))
+        else:
+            state = "open now, blocks %s" % _clock(r.get("nextChange"))
+        print("%s  (%s)" % (describe(r), state))
+    print("\n%d blocked, %d timed rules" % (len(entries), len(rules)))
 
 
 def cmd_status(args):
@@ -114,13 +169,26 @@ def main():
     parser = argparse.ArgumentParser(
         prog="hostblock",
         description="Block websites by routing them to 127.0.0.1 in /etc/hosts.",
-        epilog="Blocks are permanent by design; there is no unblock command.")
+        epilog="Blocks and timed rules are permanent by design; there is no unblock command.")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_add = sub.add_parser("add", help="block one or more websites (permanent)")
     p_add.add_argument("domains", nargs="+", metavar="DOMAIN")
     p_add.add_argument("--json", action="store_true")
     p_add.set_defaults(func=cmd_add)
+
+    p_sched = sub.add_parser("schedule", help="block a website at set times (permanent rule)")
+    p_sched.add_argument("domain", metavar="DOMAIN")
+    p_sched.add_argument("--days", required=True, help="mon-fri, sat,sun, daily, or mon,wed,...")
+    p_sched.add_argument("--from", dest="start", required=True, metavar="HH:MM")
+    p_sched.add_argument("--to", dest="end", required=True, metavar="HH:MM")
+    p_sched.add_argument("--block", required=True, choices=["during", "outside"])
+    p_sched.add_argument("--yes", action="store_true", help="skip the confirm question")
+    p_sched.set_defaults(func=cmd_schedule)
+
+    p_blocked = sub.add_parser("blocked", help="show what is blocked right now")
+    p_blocked.add_argument("--json", action="store_true")
+    p_blocked.set_defaults(func=cmd_blocked)
 
     p_list = sub.add_parser("list", help="show blocked websites")
     p_list.add_argument("--json", action="store_true")
