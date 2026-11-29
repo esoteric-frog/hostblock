@@ -235,6 +235,47 @@ class BlockerTest(unittest.TestCase):
         self.assertIsNone(self.b.last_revert)
 
 
+class ReviewFixes(BlockerTest):
+    def _saved(self, rule):
+        _write(os.path.join(ROOT, "var", "blocklist.json"),
+               json.dumps({"entries": [], "schedules": [rule]}))
+
+    def _good(self):
+        return {"domain": "c.com", "names": ["c.com", "www.c.com"], "days": ["mon", "tue"],
+                "from": "09:00", "to": "17:00", "block": "during"}
+
+    def test_saved_rule_with_empty_names_is_fatal(self):
+        self._saved(dict(self._good(), names=[]))
+        with self.assertRaises(SystemExit):
+            hb.load_state()
+
+    def test_saved_rule_with_days_as_text_is_fatal(self):
+        self._saved(dict(self._good(), days="mon-fri"))
+        with self.assertRaises(SystemExit):
+            hb.load_state()
+
+    def test_saved_good_rule_loads(self):
+        self._saved(dict(self._good(), added="2026-11-28T10:00:00Z", addedByUid=501))
+        self.assertEqual(len(hb.load_state()["schedules"]), 1)
+
+    def test_blocked_now_reports_the_whole_site(self):
+        self.set_now("2026-11-30T12:00")              # Monday noon
+        self.add_rule()                                # weekday rule blocks now
+        resp = self.add_rule(days="sat")               # new rule alone is open now
+        self.assertTrue(resp["blockedNow"])
+
+    def test_second_daemon_cannot_take_the_lock(self):
+        first = hb.acquire_lock()
+        self.assertIsNotNone(first)
+        try:
+            self.assertIsNone(hb.acquire_lock())
+        finally:
+            os.close(first)
+        again = hb.acquire_lock()
+        self.assertIsNotNone(again)
+        os.close(again)
+
+
 class TickDue(unittest.TestCase):
     def test_tick_due_when_time_reached(self):
         self.assertTrue(hb.tick_due(100.0, 100.0))
