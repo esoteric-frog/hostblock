@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Timed rules: `hostblock schedule DOMAIN --days mon-fri --from 09:00 --to 17:00 --block during|outside`.
+  A rule is permanent: there is no command to remove or loosen it. A site is blocked when any rule says so.
+- `hostblock blocked [--json]`: what is blocked right now, and until when.
+- Menu bar: an "Always / Timed" switch to add a timed rule.
+
+### Changed
+
+- `hostblock list --json` now prints `{"entries": [...], "schedules": [...]}`.
+
 ## [0.1.0] - 2026-10-28
 
 ### Added
