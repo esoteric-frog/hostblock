@@ -14,6 +14,9 @@ import sys
 import tempfile
 import time
 import urllib.request
+import functools
+import http.server
+import threading
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -133,7 +136,7 @@ def main():
         w = WS(sw["webSocketDebuggerUrl"])
         js(w, "self.hbRefresh()")
         rules = js(w, "chrome.declarativeNetRequest.getDynamicRules().then(r => r.length)")
-        assert rules == 2, f"expected 2 rules, got {rules}"
+        assert rules == 1, f"expected 1 rule, got {rules}"
 
         open_tab("https://blocked.test/x")
         page = wait_for(lambda t: t["type"] == "page" and t["url"].startswith(PAGE), "blocked.test was not redirected")
@@ -147,6 +150,25 @@ def main():
         tiles = js(p, "document.querySelectorAll('#grid .tile').length")
         assert tiles == 3, f"starter layout should show 3 tiles, got {tiles}"
         print("PASS: redirect, heading, opens-at, starter tiles")
+
+        open_tab("https://www.blocked.test/y")
+        www = wait_for(lambda t: t["type"] == "page" and t["url"] == f"{PAGE}?from=www.blocked.test",
+                       "www.blocked.test was not redirected with its own host")
+        assert www
+
+        site = tmp / "site"
+        site.mkdir()
+        (site / "index.html").write_text(f'<iframe src="{PAGE}?from=evil.example"></iframe>')
+        handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(site))
+        httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        open_tab(f"http://127.0.0.1:{httpd.server_address[1]}/index.html")
+        frame = wait_for(lambda t: t["type"] == "iframe" and "evil.example" in t["url"], "frame target not found")
+        f = WS(frame["webSocketDebuggerUrl"])
+        time.sleep(0.5)
+        shown = js(f, "document.body ? document.body.innerText.trim() : ''")
+        assert shown == "", f"framed page still renders: {shown[:60]!r}"
+        print("PASS: www host passed through, page refuses to run in a frame")
 
         answer.write_text(json.dumps({"ok": True, "names": [], "until": {}}))
         js(w, "self.hbRefresh()")
