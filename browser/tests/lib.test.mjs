@@ -95,3 +95,13 @@ test("keeps last rules when helper fails", async () => {
     assert.equal(calls.set.length, 0);
   }
 });
+
+import { opensAtText } from "../extension/lib.js";
+
+test("opens-at text: same day, other day, permanent", () => {
+  const now = new Date(2026, 10, 30, 9, 30);           // Monday 09:30 local
+  assert.equal(opensAtText("2026-11-30T17:00", now), "It opens at 17:00.");
+  assert.equal(opensAtText("2026-12-01T07:00", now), "It opens Tuesday at 07:00.");
+  assert.equal(opensAtText(null, now), "");
+  assert.equal(opensAtText("garbage", now), "");
+});

@@ -1,6 +1,5 @@
 import { refresh } from "./refresh.js";
-
-export const HOST = "io.github.esoteric_frog.hostblock";
+import { HOST } from "./lib.js";
 const api = {
   pageUrl: chrome.runtime.getURL("realign.html"),
   send: (msg) => chrome.runtime.sendNativeMessage(HOST, msg),

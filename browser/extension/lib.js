@@ -62,6 +62,21 @@ export function validateLayout(obj, names) {
   return { ok: true, layout: { version: 1, tiles } };
 }
 
+export const HOST = "io.github.esoteric_frog.hostblock";
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** hostblock's local `YYYY-MM-DDTHH:MM` -> "It opens at 17:00." ("" when permanent or bad). */
+export function opensAtText(iso, now = new Date()) {
+  const m = typeof iso === "string" && /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(iso);
+  if (!m) return "";
+  const when = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+  const time = `${m[4]}:${m[5]}`;
+  return when.toDateString() === now.toDateString()
+    ? `It opens at ${time}.`
+    : `It opens ${WEEKDAYS[when.getDay()]} at ${time}.`;
+}
+
 export function newTileId() {
   return Math.random().toString(36).slice(2, 10);
 }
