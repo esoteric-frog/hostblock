@@ -35,3 +35,16 @@ grep -q $'127.0.0.1\tlocalhost' "$HOSTS" || fail "localhost was not restored"
 
 python3 cli/hostblock status --json | grep -q '"hostsInSync": true' || fail "status not in sync"
 echo "PASS: add, refuse, no remove, revert edit, revert delete"
+
+# --- timed rules (the test clock is the file $ROOT/now) ---
+echo "2026-11-30T08:59" > "$ROOT/now"                    # a Monday
+python3 cli/hostblock schedule timed.example --days mon-fri --from 09:00 --to 17:00 --block during --yes >/dev/null \
+  || fail "schedule refused a good rule"
+! grep -q $'127.0.0.1\ttimed.example' "$HOSTS" || fail "during rule blocked before the window"
+python3 cli/hostblock schedule timed.example --days mon --from 09:00 --to 09:00 --block during --yes 2>/dev/null \
+  && fail "from == to was accepted"
+python3 cli/hostblock schedule example.com --days mon --from 09:00 --to 17:00 --block during --yes \
+  | grep -q "permanently blocked" || fail "timed rule on a permanent site was not 'already'"
+python3 cli/hostblock unschedule timed.example 2>/dev/null && fail "an unschedule verb exists"
+python3 cli/hostblock list | grep -q "timed.example" || fail "list does not show the timed rule"
+echo "PASS: schedule CLI"
