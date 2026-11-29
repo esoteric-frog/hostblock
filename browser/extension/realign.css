@@ -1,1 +1,324 @@
-/* The look is built in the design step (plan Task 5). */
+/* Realignment page: Glasshouse, sharp and near-colourless.
+   Every value comes from the tokens below (taste card, System section). */
+:root {
+  --ground-top: #f4f5f6;
+  --ground-bottom: #e9ebed;
+  --ink: #111315;
+  --ink-2: rgba(17, 19, 21, 0.58);
+  --ink-3: rgba(17, 19, 21, 0.38);
+  --paper: #ffffff;
+  --error: #b3261e;
+
+  --glass-1: rgba(255, 255, 255, 0.46);
+  --glass-2: rgba(255, 255, 255, 0.58);
+  --edge: rgba(255, 255, 255, 0.85);
+  --line: rgba(17, 19, 21, 0.08);
+  --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --sheen: linear-gradient(125deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 38%);
+
+  --shadow-1: 0 1px 1px rgba(17, 19, 21, 0.04), 0 10px 24px -14px rgba(17, 19, 21, 0.28);
+  --shadow-1-up: 0 1px 2px rgba(17, 19, 21, 0.05), 0 18px 34px -16px rgba(17, 19, 21, 0.34);
+  --shadow-2: 0 1px 2px rgba(17, 19, 21, 0.05), 0 28px 60px -30px rgba(17, 19, 21, 0.4);
+  --shadow-paper: 0 1px 1px rgba(17, 19, 21, 0.06), 0 12px 18px -12px rgba(17, 19, 21, 0.35);
+
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-paper: 2px;
+
+  --t-fast: 120ms;
+  --t-base: 220ms;
+  --t-slow: 420ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+
+  --font-ui: -apple-system, "SF Pro Text", system-ui, sans-serif;
+  --font-display: -apple-system, "SF Pro Display", system-ui, sans-serif;
+  --font-paper: ui-serif, "New York", Georgia, serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { min-height: 100%; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--ink);
+  font: 15px/1.5 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  background: linear-gradient(180deg, var(--ground-top), var(--ground-bottom)) fixed;
+}
+/* Light pools: something for the glass to bend. White only, no hue. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(520px 360px at 14% 18%, rgba(255, 255, 255, 0.95), transparent 70%),
+    radial-gradient(460px 380px at 86% 34%, rgba(255, 255, 255, 0.8), transparent 70%),
+    radial-gradient(640px 420px at 62% 100%, rgba(205, 210, 214, 0.55), transparent 70%);
+}
+/* The mullion grid: a hairline frame across the whole page. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.9) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.9) 1px, transparent 1px);
+  background-size: 240px 200px;
+  opacity: 0.6;
+}
+::selection { background: rgba(17, 19, 21, 0.14); }
+
+main {
+  position: relative;
+  z-index: 1;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 72px 40px 96px;
+}
+
+/* ---------- L2: the blocked pane ---------- */
+.intro {
+  position: relative;
+  max-width: 640px;
+  padding: 44px 48px 40px;
+  border-radius: var(--r-lg);
+  background: var(--sheen), var(--glass-2);
+  border: 1px solid var(--edge);
+  box-shadow: var(--highlight), var(--shadow-2);
+  backdrop-filter: blur(24px) saturate(1.3);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
+}
+#blocked-name {
+  margin: 0;
+  font: 600 52px/1.05 var(--font-display);
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+#opens-at {
+  margin: 14px 0 0;
+  font-size: 17px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- L1: glass tiles ---------- */
+#grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 40px;
+}
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 132px;
+  border-radius: var(--r-md);
+  background: var(--sheen), var(--glass-1);
+  border: 1px solid var(--edge);
+  box-shadow: var(--highlight), var(--shadow-1);
+  backdrop-filter: blur(18px) saturate(1.3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  transition: transform var(--t-base) var(--ease-out), box-shadow var(--t-base) var(--ease-out);
+}
+.tile:nth-child(2) { animation-delay: 30ms; }
+.tile:nth-child(3) { animation-delay: 60ms; }
+.tile:nth-child(4) { animation-delay: 90ms; }
+.tile:nth-child(5) { animation-delay: 120ms; }
+.tile:nth-child(n + 6) { animation-delay: 150ms; }
+/* Entrance plays once, on the first render only (realign.js sets body.settled after it). */
+body:not(.settled) .tile { animation: tile-in var(--t-slow) var(--ease-out) both; }
+@keyframes tile-in { from { opacity: 0; transform: translateY(6px); } }
+
+.tile-link {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+  flex: 1;
+  width: 100%;
+  min-height: 130px;
+  padding: 18px 20px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.tile:has(.tile-link:hover) { transform: translateY(-2px); box-shadow: var(--highlight), var(--shadow-1-up); }
+.tile:has(.tile-link:active) { transform: scale(0.985); transition-duration: var(--t-fast); }
+.tile-link:focus-visible { outline: 2px solid rgba(17, 19, 21, 0.4); outline-offset: 2px; }
+
+.tile-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.tile-kind svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.3; }
+.tile h2 {
+  margin: 0;
+  font: 600 18px/1.25 var(--font-display);
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+.tile-sub { margin: 2px 0 0; font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; }
+.tile-link h2 + .tile-sub { margin-top: -14px; }
+
+.tile.is-blocked { padding: 18px 20px; opacity: 0.6; }
+.tile.is-blocked .tile-sub { color: var(--ink-3); }
+
+/* ---------- L3: the post-it ---------- */
+.tile[data-kind="note"] {
+  padding: 20px 22px 24px;
+  border-radius: var(--r-paper);
+  background: var(--paper);
+  border: 0;
+  box-shadow: var(--shadow-paper);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transform: rotate(-0.6deg);
+}
+.tile[data-kind="note"]::before {
+  /* a strip of tape: the one paper detail */
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  width: 56px;
+  height: 14px;
+  transform: translateX(-50%) rotate(1.5deg);
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid var(--edge);
+  box-shadow: var(--highlight);
+  backdrop-filter: blur(6px);
+}
+.tile[data-kind="note"] h2 { font: 600 15px/1.3 var(--font-ui); margin-bottom: 8px; }
+.tile-text {
+  margin: 0;
+  font: 400 17px/1.5 var(--font-paper);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.note-title, .note-input {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: rgba(17, 19, 21, 0.025);
+  color: var(--ink);
+  padding: 7px 9px;
+}
+.note-title { font: 600 14px/1.3 var(--font-ui); margin-bottom: 8px; }
+.note-input { font: 400 16px/1.45 var(--font-paper); resize: vertical; }
+.note-title:focus-visible, .note-input:focus-visible { outline: 2px solid rgba(17, 19, 21, 0.4); outline-offset: 1px; }
+
+/* ---------- edit mode ---------- */
+body.editing .tile { cursor: grab; }
+body.editing .tile[data-kind="note"] { transform: none; }
+.tile-edit {
+  display: flex;
+  gap: 4px;
+  padding: 0 12px 12px;
+}
+.tile[data-kind="note"] .tile-edit, .tile.is-blocked .tile-edit { padding: 10px 0 0; }
+.tile-edit button {
+  font: 500 12px/1 var(--font-ui);
+  padding: 6px 9px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--ink);
+  cursor: pointer;
+  transition: background var(--t-fast) var(--ease-out);
+}
+.tile-edit button:hover { background: var(--paper); }
+.tile-edit button:last-child { margin-left: auto; color: var(--error); }
+
+/* ---------- the edit bar and the add form ---------- */
+.tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 32px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.9);
+}
+.tools button, .tools label, #tile-form button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 500 13px/1 var(--font-ui);
+  padding: 9px 14px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--edge);
+  background: var(--glass-2);
+  color: var(--ink);
+  box-shadow: var(--highlight), var(--shadow-1);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  cursor: pointer;
+  transition: transform var(--t-fast) var(--ease-out), background var(--t-fast) var(--ease-out);
+}
+.tools button:hover, .tools label:hover, #tile-form button:hover { background: rgba(255, 255, 255, 0.8); }
+.tools button:active, #tile-form button:active { transform: scale(0.985); }
+.tools button:focus-visible, #tile-form button:focus-visible, .tools label:focus-within { outline: 2px solid rgba(17, 19, 21, 0.4); outline-offset: 2px; }
+#edit-toggle[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+#import { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+#tile-form {
+  position: relative;
+  display: grid;
+  gap: 12px;
+  max-width: 420px;
+  margin: 24px 0 0 auto;
+  padding: 22px;
+  border-radius: var(--r-lg);
+  background: var(--sheen), var(--glass-2);
+  border: 1px solid var(--edge);
+  box-shadow: var(--highlight), var(--shadow-2);
+  backdrop-filter: blur(24px) saturate(1.3);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
+  animation: form-in var(--t-base) var(--ease-out) both;
+}
+#tile-form[hidden], #tile-form label[hidden] { display: none; }
+@keyframes form-in { from { opacity: 0; transform: translateY(8px); } }
+#tile-form h2 { margin: 0; font: 600 17px/1.2 var(--font-display); letter-spacing: -0.01em; }
+#tile-form label { display: grid; gap: 5px; font-size: 13px; color: var(--ink-2); }
+#tile-form input, #tile-form select, #tile-form textarea {
+  font: 400 15px/1.4 var(--font-ui);
+  color: var(--ink);
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.85);
+}
+#tile-form textarea { font-family: var(--font-paper); font-size: 16px; resize: vertical; }
+#tile-form input:focus-visible, #tile-form select:focus-visible, #tile-form textarea:focus-visible { outline: 2px solid rgba(17, 19, 21, 0.4); outline-offset: 1px; }
+.form-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.form-actions button[type="submit"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
+#message { min-height: 1.5em; margin: 12px 0 0; text-align: right; font-size: 13px; color: var(--ink-2); }
+.empty { grid-column: 1 / -1; margin: 0; padding: 32px; text-align: center; color: var(--ink-2); }
+
+@media (max-width: 820px) {
+  main { padding: 48px 20px 72px; }
+  #grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #blocked-name { font-size: 40px; }
+  .intro { padding: 32px 28px; }
+}
+@media (max-width: 520px) {
+  #grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
