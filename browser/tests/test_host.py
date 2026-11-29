@@ -44,6 +44,13 @@ class Links(unittest.TestCase):
         self.assertEqual(host.app_path("Safari"), link)
 
 
+class Utilities(unittest.TestCase):
+    def test_terminal_in_system_utilities_is_found(self):
+        if not os.path.isdir("/System/Applications/Utilities/Terminal.app"):
+            self.skipTest("no Terminal.app on this macOS")
+        self.assertEqual(host.app_path("Terminal"), "/System/Applications/Utilities/Terminal.app")
+
+
 class Handle(unittest.TestCase):
     def test_unknown_command(self):
         self.assertFalse(host.handle({"cmd": "unblock"})["ok"])

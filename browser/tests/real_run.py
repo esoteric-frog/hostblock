@@ -274,6 +274,27 @@ def main():
         assert ratio >= 4.5, f"text on glass too faint: {ratio:.2f}:1 at {where}"
         print(f"PASS: text on the glass is readable (worst {ratio:.2f}:1 at {where})")
 
+        until = json.loads(answer.read_text())["until"]
+        answer.write_text(json.dumps({"ok": True, "names": ["blocked.test", "www.blocked.test", "en.wikipedia.org"],
+                                      "until": until}))
+        js(w, "self.hbRefresh()")
+        for _ in range(30):
+            if js(p, "document.querySelectorAll('#grid .tile.is-blocked').length") == 1:
+                break
+            time.sleep(0.1)
+        else:
+            sys.exit("FAIL: an open page did not mark a newly blocked tile")
+        print("PASS: an open page marks a tile whose site became blocked")
+
+        js(p, "document.getElementById('edit-toggle').click()")
+        js(p, """(() => { const h = document.querySelector('.note-title'); h.value = 'Breathe';
+                 h.dispatchEvent(new Event('change')); document.querySelector('.note-input').focus(); })()""")
+        time.sleep(0.5)
+        focus = js(p, "document.activeElement && document.activeElement.className")
+        kept = js(p, "document.querySelector('.note-title').value")
+        assert focus == "note-input" and kept == "Breathe", (focus, kept)
+        print("PASS: editing a note keeps the cursor in the next field")
+
         open_tab("https://www.blocked.test/y")
         www = wait_for(lambda t: t["type"] == "page" and t["url"] == f"{PAGE}?from=www.blocked.test",
                        "www.blocked.test was not redirected with its own host")

@@ -20,12 +20,12 @@ function say(text) { $("message").textContent = text; }
 
 // Edits check structure only; a site that became blocked later stays in the
 // layout and renders as "Blocked now". The add form and import refuse blocked sites.
-async function save(next, blockedNames = []) {
+async function save(next, blockedNames = [], redraw = true) {
   const checked = validateLayout(next, blockedNames);
   if (!checked.ok) { say(checked.error); return false; }
   layout = checked.layout;
   await chrome.storage.local.set({ layout });
-  render();
+  if (redraw) render();
   return true;
 }
 
@@ -64,9 +64,11 @@ function kindLabel(kind, text) {
   return span;
 }
 
+// A note is edited in place: its fields already show the new text, so saving
+// does not redraw (a redraw would take the cursor out of the next field).
 function updateTile(i, change) {
   const tiles = layout.tiles.map((t, k) => (k === i ? { ...t, ...change } : t));
-  return save({ version: 1, tiles });
+  return save({ version: 1, tiles }, [], false);
 }
 
 function tileNode(t, i) {
@@ -254,6 +256,12 @@ async function start() {
   const store = await chrome.storage.local.get(["layout", "blocked", "icons"]);
   icons = store.icons && typeof store.icons === "object" ? store.icons : {};
   names = (store.blocked && Array.isArray(store.blocked.names)) ? store.blocked.names : [];
+  chrome.storage.onChanged.addListener((change, area) => {
+    if (area !== "local" || !change.blocked) return;
+    const next = change.blocked.newValue;
+    names = next && Array.isArray(next.names) ? next.names : [];
+    render();
+  });
   if (from) {
     $("blocked-name").textContent = `${from.replace(/^www\./, "")} is blocked`;
     document.title = `${from.replace(/^www\./, "")} is blocked`;

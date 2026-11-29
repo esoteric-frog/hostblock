@@ -14,7 +14,8 @@ import struct
 import subprocess
 import sys
 
-APP_DIRS = ["/Applications", "/System/Applications", os.path.expanduser("~/Applications")]
+APP_DIRS = ["/Applications", "/Applications/Utilities", "/System/Applications",
+            "/System/Applications/Utilities", os.path.expanduser("~/Applications")]
 NAME_RE = re.compile(r"^[A-Za-z0-9 ._-]{1,60}$")
 
 

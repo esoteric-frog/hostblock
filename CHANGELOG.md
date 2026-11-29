@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format follows
   A rule is permanent: there is no command to remove or loosen it. A site is blocked when any rule says so.
 - `hostblock blocked [--json]`: what is blocked right now, and until when.
 - Menu bar: an "Always / Timed" switch to add a timed rule.
+- Realignment page: a Helium extension shows your own page of sites, apps and notes in place of a blocked site.
 
 ### Changed
 
