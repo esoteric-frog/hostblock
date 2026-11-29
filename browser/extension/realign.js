@@ -43,6 +43,29 @@ function move(i, step) {
   save({ version: 1, tiles });
 }
 
+const ICONS = {
+  site: "M8 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11zM2.5 8h11M8 2.5c2 2 2 9 0 11M8 2.5c-2 2-2 9 0 11",
+  app: "M5.5 2.5h5a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3h-5a3 3 0 0 1-3-3v-5a3 3 0 0 1 3-3z",
+};
+
+function kindLabel(kind, text) {
+  const span = document.createElement("span");
+  span.className = "tile-kind";
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", ICONS[kind]);
+  svg.append(path);
+  span.append(svg, text);
+  return span;
+}
+
+function updateTile(i, change) {
+  const tiles = layout.tiles.map((t, k) => (k === i ? { ...t, ...change } : t));
+  return save({ version: 1, tiles });
+}
+
 function tileNode(t, i) {
   const el = document.createElement("article");
   el.className = "tile";
@@ -62,7 +85,7 @@ function tileNode(t, i) {
     const a = document.createElement("a");
     a.href = t.url;
     a.className = "tile-link";
-    a.append(title);
+    a.append(kindLabel("site", "Website"), title);
     const host = document.createElement("p");
     host.className = "tile-sub";
     host.textContent = new URL(t.url).hostname.replace(/^www\./, "");
@@ -72,15 +95,31 @@ function tileNode(t, i) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "tile-link";
-    b.append(title);
+    b.append(kindLabel("app", "App"), title);
     const sub = document.createElement("p");
     sub.className = "tile-sub";
     sub.textContent = "Open app";
     b.append(sub);
     b.addEventListener("click", () => openApp(t.app));
     el.append(b);
+  } else if (editing) {
+    const head = document.createElement("input");
+    head.className = "note-title";
+    head.maxLength = 60;
+    head.placeholder = "Title (optional)";
+    head.value = t.title;
+    head.setAttribute("aria-label", "Note title");
+    head.addEventListener("change", () => updateTile(i, { title: head.value.trim() }));
+    const area = document.createElement("textarea");
+    area.className = "note-input";
+    area.maxLength = 500;
+    area.rows = 4;
+    area.value = t.text;
+    area.setAttribute("aria-label", "Note text");
+    area.addEventListener("change", () => updateTile(i, { text: area.value }));
+    el.append(head, area);
   } else {
-    el.append(title);
+    if (t.title) el.append(title);
     const p = document.createElement("p");
     p.className = "tile-text";
     p.textContent = t.text;
@@ -153,6 +192,8 @@ async function addFromForm(e) {
   if (kind === "site") tile.url = f.url.value.trim();
   if (kind === "app") tile.app = f.app.value.trim();
   if (kind === "note") tile.text = f.text.value;
+  if (kind !== "note" && !tile.title) { say("Give the tile a title."); return; }
+  if (kind === "note" && !tile.text.trim()) { say("Write the note text."); return; }
   if (kind === "site" && isBlockedUrl(tile.url, names)) { say("That site is blocked, so it cannot be a tile."); return; }
   if (await save({ version: 1, tiles: [...layout.tiles, tile] })) { showForm(false); say("Tile added."); }
 }
@@ -199,6 +240,7 @@ async function start() {
   $("export").addEventListener("click", exportLayout);
   $("import").addEventListener("change", importLayout);
   render();
+  setTimeout(() => document.body.classList.add("settled"), 700);
 }
 
 start();

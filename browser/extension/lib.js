@@ -87,7 +87,7 @@ export function newTileId() {
 export const STARTER = {
   version: 1,
   tiles: [
-    { id: "s1", kind: "note", title: "Why this is blocked", text: "Write here what you want instead." },
+    { id: "s1", kind: "note", title: "", text: "You blocked this to get your time back. What would you rather do right now?" },
     { id: "s2", kind: "site", title: "Wikipedia", url: "https://en.wikipedia.org/" },
     { id: "s3", kind: "app", title: "Notes", app: "Notes" },
   ],

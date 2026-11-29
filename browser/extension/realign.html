@@ -22,13 +22,13 @@
         <select name="kind">
           <option value="site">Website</option>
           <option value="app">App</option>
-          <option value="note">Note</option>
+          <option value="note">Note (your own text)</option>
         </select>
       </label>
-      <label>Title <input name="title" maxlength="60" required></label>
+      <label>Title <input name="title" maxlength="60"></label>
       <label data-for="site">Address <input name="url" type="url" placeholder="https://"></label>
       <label data-for="app">App name <input name="app" maxlength="60" placeholder="Notes"></label>
-      <label data-for="note">Text <textarea name="text" maxlength="500" rows="4"></textarea></label>
+      <label data-for="note">Note text <textarea name="text" maxlength="500" rows="4" placeholder="Anything you want to read here"></textarea></label>
       <div class="form-actions">
         <button type="submit">Save</button>
         <button type="button" id="tile-cancel">Cancel</button>
