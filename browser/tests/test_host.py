@@ -1,0 +1,47 @@
+"""Run: python3 -m unittest browser/tests/test_host.py"""
+import importlib.util
+import os
+import tempfile
+import unittest
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_spec = importlib.util.spec_from_file_location("host", os.path.join(_HERE, "..", "host", "hostblock_host.py"))
+assert _spec and _spec.loader
+host = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(host)
+
+
+class AppPath(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.apps = os.path.join(self.root, "Applications")
+        os.makedirs(os.path.join(self.apps, "Notes.app"))
+        os.makedirs(os.path.join(self.apps, "Sub", "Deep.app"))
+        open(os.path.join(self.apps, "File.app"), "w").close()
+        self.dirs = [self.apps]
+
+    def test_real_app(self):
+        self.assertEqual(host.app_path("Notes", self.dirs), os.path.join(self.apps, "Notes.app"))
+
+    def test_refusals(self):
+        for bad in ["../Notes", "Sub/Deep", "..", ".hidden", "", "x" * 61, "File", "Missing", None, 7, "Notes;rm"]:
+            self.assertIsNone(host.app_path(bad, self.dirs), repr(bad))
+
+
+class Handle(unittest.TestCase):
+    def test_unknown_command(self):
+        self.assertFalse(host.handle({"cmd": "unblock"})["ok"])
+
+    def test_blocked_without_cli(self):
+        os.environ["HOSTBLOCK_CLI"] = "/nonexistent/hostblock"
+        try:
+            self.assertFalse(host.handle({"cmd": "blocked"})["ok"])
+        finally:
+            del os.environ["HOSTBLOCK_CLI"]
+
+    def test_open_refuses_bad_name(self):
+        self.assertFalse(host.handle({"cmd": "open", "app": "../../bin/sh"})["ok"])
+
+
+if __name__ == "__main__":
+    unittest.main()
