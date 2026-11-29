@@ -105,6 +105,16 @@ def load_state():
         data["blockAddresses"] = list(DEFAULT_ADDRESSES)
     if not isinstance(data.get("entries"), list):
         data["entries"] = []
+    data.setdefault("schedules", [])
+    if not isinstance(data["schedules"], list):
+        log(f"FATAL: {STATE_FILE}: schedules is not a list")
+        sys.exit(1)
+    for item in data["schedules"]:
+        reason = validate_rule(item)[1]
+        if reason:
+            # Same rule as a parse error: never start with fewer blocks.
+            log(f"FATAL: {STATE_FILE}: bad timed rule {item!r}: {reason}")
+            sys.exit(1)
     return data
 
 
@@ -339,14 +349,35 @@ def first_change(rules, now):
 # /etc/hosts rendering and reconciliation
 # --------------------------------------------------------------------------
 
-def render_section(state):
+def blocked_groups(state, now):
+    """Name groups blocked at `now`: every permanent entry, then every timed
+    rule that blocks now."""
+    groups = [e.get("names", []) for e in state["entries"]]
+    groups += [r["names"] for r in state.get("schedules", []) if blocked_now(r, now)]
+    return groups
+
+
+def render_section(state, now):
     lines = [BEGIN]
-    for entry in state["entries"]:
+    seen = set()
+    for names in blocked_groups(state, now):
+        fresh = [n for n in names if n not in seen]
+        seen.update(fresh)
         for addr in state["blockAddresses"]:
-            for name in entry.get("names", []):
+            for name in fresh:
                 lines.append(f"{addr}\t{name}")
     lines.append(END)
     return lines
+
+
+def tick_due(now_wall, next_tick):
+    """True when the timed rules must be re-checked. Also True when the wall
+    clock jumped back, so a clock change never delays the next check."""
+    return now_wall >= next_tick or next_tick - now_wall > TICK + 1
+
+
+def seconds_to_next_tick():
+    return TICK - (time.time() % TICK) + 0.05
 
 
 def split_hosts(text):
@@ -424,7 +455,7 @@ class Blocker:
             after = saved.get("after") or []
             managed = None
 
-        expected = render_section(self.state)
+        expected = render_section(self.state, now_local())
 
         if managed == expected:
             self.in_sync = True
@@ -458,6 +489,9 @@ class Blocker:
             self.last_revert = now_iso()
             log(f"WARNING: sweep found {HOSTS} out of sync (watch missed an event); restored")
             audit("revert", "sweep found hosts out of sync, restored")
+        elif reason == "tick":
+            log("timed rules changed what is blocked")
+            audit("schedule", "timed rules changed what is blocked")
 
         self.flush_dns()
         return True
@@ -511,11 +545,57 @@ class Blocker:
 
         return {"ok": True, "added": added, "already": already, "rejected": rejected}
 
+    def schedule(self, raw, uid, check=False):
+        rule, reason = validate_rule(raw)
+        if reason:
+            return {"ok": False, "error": reason}
+        permanent = {n for e in self.state["entries"] for n in e.get("names", [])}
+        if set(rule["names"]) <= permanent:
+            return {"ok": True, "rule": rule, "already": "permanently blocked"}
+        keys = ("domain", "days", "from", "to", "block")
+        if any(all(r[k] == rule[k] for k in keys) for r in self.state["schedules"]):
+            return {"ok": True, "rule": rule, "already": "this rule exists"}
+        if check:
+            return {"ok": True, "rule": rule, "check": True}
+        rule.update({"added": now_iso(), "addedByUid": uid})
+        self.state["schedules"].append(rule)
+        save_state(self.state)
+        self.reconcile(reason="schedule")
+        audit("schedule-add", f"uid={uid} {rule['domain']} {','.join(rule['days'])} "
+                              f"{rule['from']}-{rule['to']} block {rule['block']}")
+        log(f"timed rule added for {rule['domain']} (uid {uid})")
+        return {"ok": True, "rule": rule, "blockedNow": blocked_now(rule, now_local())}
+
+    def blocked(self):
+        now = now_local()
+        permanent = {n for e in self.state["entries"] for n in e.get("names", [])}
+        names, until = [], {}
+        for group in blocked_groups(self.state, now):
+            for n in group:
+                if n in until:
+                    continue
+                names.append(n)
+                nxt = None
+                if n not in permanent:
+                    nxt = first_change([r for r in self.state["schedules"] if n in r["names"]], now)
+                until[n] = nxt.isoformat(timespec="minutes") if nxt else None
+        return {"ok": True, "names": names, "until": until}
+
+    def listing(self):
+        now = now_local()
+        rows = []
+        for r in self.state["schedules"]:
+            nxt = first_change([r], now)
+            rows.append(dict(r, blockedNow=blocked_now(r, now),
+                             nextChange=nxt.isoformat(timespec="minutes") if nxt else None))
+        return {"ok": True, "entries": self.state["entries"], "schedules": rows}
+
     def status(self):
         return {
             "ok": True,
             "count": len(self.state["entries"]),
             "names": sum(len(e.get("names", [])) for e in self.state["entries"]),
+            "schedules": len(self.state["schedules"]),
             "hostsInSync": self.in_sync,
             "lastRevert": self.last_revert,
             "blockAddresses": self.state["blockAddresses"],
@@ -683,8 +763,12 @@ def serve_one(conn, blocker):
             if not isinstance(domains, list):
                 raise ValueError("domains must be a list")
             resp = blocker.add(domains[:256], uid)
+        elif cmd == "schedule":
+            resp = blocker.schedule(req.get("rule"), uid, check=bool(req.get("check")))
+        elif cmd == "blocked":
+            resp = blocker.blocked()
         elif cmd == "list":
-            resp = {"ok": True, "entries": blocker.state["entries"]}
+            resp = blocker.listing()
         elif cmd == "status":
             resp = blocker.status()
         else:
@@ -726,10 +810,11 @@ def main():
 
     pending = None
     next_sweep = time.monotonic() + SAFETY_NET
+    next_tick = time.time() + seconds_to_next_tick()
 
     while True:
         now = time.monotonic()
-        timeout = next_sweep - now
+        timeout = min(next_sweep - now, max(0.0, next_tick - time.time()))
         if pending is not None:
             timeout = min(timeout, pending - now)
         timeout = max(0.0, timeout)
@@ -762,6 +847,10 @@ def main():
                 watch.rearm_file()
 
         now = time.monotonic()
+        if tick_due(time.time(), next_tick):
+            next_tick = time.time() + seconds_to_next_tick()
+            blocker.reconcile(reason="tick")
+            watch.rearm_file()
         if pending is not None and now >= pending:
             pending = None
             blocker.reconcile(reason="watch")

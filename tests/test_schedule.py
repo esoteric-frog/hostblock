@@ -125,5 +125,125 @@ class FirstChange(unittest.TestCase):
         self.assertEqual(hb.first_change(rules, at(0, 10, 0)), at(0, 17, 0))
 
 
+def _write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
+
+
+class BlockerTest(unittest.TestCase):
+    def setUp(self):
+        for name in ("var/blocklist.json", "now"):
+            try:
+                os.unlink(os.path.join(ROOT, name))
+            except FileNotFoundError:
+                pass
+        _write(os.path.join(ROOT, "etc", "hosts"), "127.0.0.1\tlocalhost\n")
+        self.set_now("2026-11-30T08:30")          # Monday, before the window
+        self.b = hb.Blocker()
+
+    def set_now(self, iso):
+        _write(os.path.join(ROOT, "now"), iso)
+
+    def hosts(self):
+        with open(os.path.join(ROOT, "etc", "hosts"), encoding="utf-8") as fh:
+            return fh.read()
+
+    def add_rule(self, **kw):
+        base = {"domain": "reddit.com", "days": "mon-fri", "from": "09:00",
+                "to": "17:00", "block": "during"}
+        base.update(kw)
+        return self.b.schedule(base, uid=501)
+
+    def test_lines_follow_the_window(self):
+        resp = self.add_rule()
+        self.assertTrue(resp["ok"])
+        self.assertFalse(resp["blockedNow"])
+        self.assertNotIn("reddit.com", self.hosts())
+        self.set_now("2026-11-30T09:00")
+        self.b.reconcile(reason="tick")
+        self.assertIn("127.0.0.1\treddit.com", self.hosts())
+        self.assertIn("::1\twww.reddit.com", self.hosts())
+        self.set_now("2026-11-30T17:00")
+        self.b.reconcile(reason="tick")
+        self.assertNotIn("reddit.com", self.hosts())
+        self.assertIn("127.0.0.1\tlocalhost", self.hosts())
+
+    def test_rule_survives_restart(self):
+        self.add_rule()
+        again = hb.Blocker()
+        self.assertEqual(len(again.state["schedules"]), 1)
+
+    def test_check_saves_nothing(self):
+        resp = self.b.schedule({"domain": "reddit.com", "days": "mon", "from": "09:00",
+                                "to": "17:00", "block": "during"}, uid=501, check=True)
+        self.assertTrue(resp["check"])
+        self.assertEqual(self.b.state["schedules"], [])
+
+    def test_same_rule_twice_is_already(self):
+        self.add_rule()
+        resp = self.add_rule()
+        self.assertEqual(resp["already"], "this rule exists")
+        self.assertEqual(len(self.b.state["schedules"]), 1)
+
+    def test_permanent_site_ignores_timed_rule(self):
+        self.b.add(["reddit.com"], uid=501)
+        resp = self.add_rule()
+        self.assertEqual(resp["already"], "permanently blocked")
+        self.assertEqual(self.b.state["schedules"], [])
+
+    def test_bad_rule_is_refused(self):
+        resp = self.add_rule(**{"from": "09:00", "to": "09:00"})
+        self.assertFalse(resp["ok"])
+        self.assertIn("same time", resp["error"])
+
+    def test_bad_saved_rule_is_fatal(self):
+        _write(os.path.join(ROOT, "var", "blocklist.json"), json.dumps({
+            "entries": [], "schedules": [{"domain": "x.com", "days": "funday",
+                                          "from": "09:00", "to": "17:00", "block": "during"}]}))
+        with self.assertRaises(SystemExit):
+            hb.load_state()
+
+    def test_schedules_not_a_list_is_fatal(self):
+        _write(os.path.join(ROOT, "var", "blocklist.json"),
+               json.dumps({"entries": [], "schedules": "oops"}))
+        with self.assertRaises(SystemExit):
+            hb.load_state()
+
+    def test_blocked_answer(self):
+        self.b.add(["example.com"], uid=501)
+        self.add_rule()
+        self.set_now("2026-11-30T09:30")
+        resp = self.b.blocked()
+        self.assertIn("reddit.com", resp["names"])
+        self.assertEqual(resp["until"]["reddit.com"], "2026-11-30T17:00")
+        self.assertIsNone(resp["until"]["example.com"])
+
+    def test_listing_shows_rule_state(self):
+        self.add_rule()
+        rows = self.b.listing()["schedules"]
+        self.assertFalse(rows[0]["blockedNow"])
+        self.assertEqual(rows[0]["nextChange"], "2026-11-30T09:00")
+
+    def test_tick_audits_as_schedule_not_revert(self):
+        self.add_rule()
+        self.set_now("2026-11-30T09:00")
+        self.b.reconcile(reason="tick")
+        with open(os.path.join(ROOT, "var", "audit.log"), encoding="utf-8") as fh:
+            last = fh.read().splitlines()[-1]
+        self.assertIn("\tschedule\t", last)
+        self.assertIsNone(self.b.last_revert)
+
+
+class TickDue(unittest.TestCase):
+    def test_tick_due_when_time_reached(self):
+        self.assertTrue(hb.tick_due(100.0, 100.0))
+        self.assertFalse(hb.tick_due(99.0, 100.0))
+
+    def test_tick_due_after_clock_jumps_back(self):
+        # wall clock set back an hour: next_tick is far ahead, run now
+        self.assertTrue(hb.tick_due(1000.0, 1000.0 + 3600))
+
+
 if __name__ == "__main__":
     unittest.main()
