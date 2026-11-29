@@ -1,10 +1,13 @@
 #!/bin/sh
-# Registers the hostblock helper with Helium. Optional $1: NativeMessagingHosts folder.
+# Registers the hostblock helper with Helium and with Chrome's folder (Search and
+# other browsers that run Chrome extensions read it). Optional $1: one folder only.
 set -eu
 HERE="$(cd "$(dirname "$0")" && pwd)"
-DIR="${1:-$HOME/Library/Application Support/net.imput.helium/NativeMessagingHosts}"
 EXT_ID="$(cat "$HERE/../extension/EXTENSION_ID")"
 chmod +x "$HERE/hostblock_host.py"
+SUP="$HOME/Library/Application Support"
+[ $# -gt 0 ] || set -- "$SUP/net.imput.helium/NativeMessagingHosts" "$SUP/Google/Chrome/NativeMessagingHosts"
+for DIR in "$@"; do
 mkdir -p "$DIR"
 python3 - "$DIR/io.github.esoteric_frog.hostblock.json" "$HERE/hostblock_host.py" "$EXT_ID" <<'EOF'
 import json, sys
@@ -14,3 +17,4 @@ json.dump({"name": "io.github.esoteric_frog.hostblock", "description": "hostbloc
           open(out, "w"), indent=2)
 EOF
 echo "Installed to $DIR"
+done

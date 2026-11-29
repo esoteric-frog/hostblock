@@ -136,7 +136,7 @@ hostblock blocked                   # what is blocked right now, and until when
 - Rules use the Mac's clock. Changing the clock or the time zone opens a timed
   site. That needs the admin password.
 
-### Realignment page (Helium)
+### Realignment page (Helium, Search)
 
 A blocked site normally shows a browser error. With the extension, Helium shows
 your own page instead: which site is blocked, when it opens, and tiles for the
@@ -145,6 +145,9 @@ sites, Mac apps and notes you would rather use.
 1. `./browser/host/install.sh` (lets the page ask hostblock what is blocked and open apps)
 2. In `helium://extensions`, turn on **Developer mode**.
 3. Click **Load unpacked** and pick the `browser/extension` folder.
+
+The Search browser runs Chrome extensions too: add the same folder there.
+The installer also writes the helper into Chrome's folder, which Search reads.
 
 On the page, click **Edit** to add, move or remove tiles. A note tile holds
 your own text. **Export** and **Import** save the layout as a file. The
