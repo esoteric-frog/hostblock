@@ -4,6 +4,7 @@ Never touches the real Helium profile or the real hostblock: a fake helper
 answers `blocked`. Run: python3 browser/tests/real_run.py
 """
 import base64
+import zlib
 import json
 import os
 import shutil
@@ -86,6 +87,115 @@ def js(ws, expr):
     return r["result"]["result"].get("value")
 
 
+def decode_png(data):
+    """8-bit RGB/RGBA, non-interlaced PNG (what Chromium screenshots are) -> (w, h, rows of (r,g,b))."""
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    pos, idat, w = 8, b"", 0
+    while pos < len(data):
+        n = struct.unpack(">I", data[pos:pos + 4])[0]
+        kind, body = data[pos + 4:pos + 8], data[pos + 8:pos + 8 + n]
+        if kind == b"IHDR":
+            w, h, depth, ctype = struct.unpack(">IIBB", body[:10])
+            assert depth == 8 and ctype in (2, 6), (depth, ctype)
+            bpp = 4 if ctype == 6 else 3
+        elif kind == b"IDAT":
+            idat += body
+        pos += 12 + n
+    raw, stride, rows, prev = zlib.decompress(idat), w * bpp, [], bytearray(w * bpp)
+    for y in range(h):
+        f, line = raw[y * (stride + 1)], bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
+        for i in range(stride):
+            a = line[i - bpp] if i >= bpp else 0
+            b, c = prev[i], prev[i - bpp] if i >= bpp else 0
+            if f == 1: line[i] = (line[i] + a) & 255
+            elif f == 2: line[i] = (line[i] + b) & 255
+            elif f == 3: line[i] = (line[i] + (a + b) // 2) & 255
+            elif f == 4:
+                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+                line[i] = (line[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        rows.append([tuple(line[x * bpp:x * bpp + 3]) for x in range(w)])
+        prev = line
+    return w, h, rows
+
+
+def lum(rgb):
+    def ch(v):
+        v /= 255
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    r, g, b = (ch(v) for v in rgb)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+INK = (17, 19, 21)
+
+
+def worst_contrast(page):
+    """Hide the words, read the pixels behind each one, return the lowest contrast found."""
+    page.call("Emulation.setDeviceMetricsOverride", width=1280, height=900, deviceScaleFactor=1, mobile=False)
+    time.sleep(1.5)                                  # tiles settle, glass maps are drawn
+    boxes = js(page, """(() => {
+      const out = [];
+      for (const sel of ["#blocked-name", ".tile h2", "#opens-at", ".tile-sub", ".tile-kind", ".tile-text"])
+        for (const el of document.querySelectorAll(sel)) {
+          const r = el.getBoundingClientRect();
+          const m = getComputedStyle(el).color.match(/[\\d.]+/g).map(Number);   // the word's real colour
+          if (r.width && r.height) out.push([sel, m.length > 3 ? m[3] : 1, r.x, r.y, r.width, r.height]);
+        }
+      const st = document.createElement("style");
+      st.textContent = "*{color:transparent !important} img,svg{visibility:hidden !important}";
+      document.head.append(st);
+      return out;
+    })()""")
+    assert boxes, "no text boxes found"
+    time.sleep(0.3)
+    shot = base64.b64decode(page.call("Page.captureScreenshot", format="png")["result"]["data"])
+    w, h, rows = decode_png(shot)
+    worst = (99, "")
+    for sel, alpha, x, y, bw, bh in boxes:
+        px = [rows[j][i] for j in range(max(0, int(y)), min(h, int(y + bh))) for i in range(max(0, int(x)), min(w, int(x + bw)))]
+        px.sort(key=lum)
+        bg = px[len(px) // 20]                       # 5th percentile: the darkest the glass gets under the word
+        text = tuple(alpha * INK[c] + (1 - alpha) * bg[c] for c in range(3))
+        hi, lo = sorted((lum(bg), lum(text)), reverse=True)
+        ratio = (hi + 0.05) / (lo + 0.05)
+        if ratio < worst[0]:
+            worst = (ratio, sel)
+    return worst
+
+
+def wait_stable(page, timeout=15):
+    """The redirected page reloads a few times in its first seconds; wait until one copy lasts 1.5 s."""
+    end = time.time() + timeout
+    while time.time() < end:
+        js(page, "window.__hbMark = 1")
+        time.sleep(1.5)
+        if js(page, "window.__hbMark === 1 && !!document.querySelector('#grid .tile')"):
+            return
+    sys.exit("FAIL: the page never settled")
+
+
+def bend_draws(page):
+    """True when the liquid glass bend changes real pixels at the pane's edge (proof the filter is drawn)."""
+    # Stripes behind the glass: the bend only shows where something crosses the edge at an angle.
+    js(page, "(() => { const st = document.createElement('style'); st.id = 'stripes'; st.textContent = 'body::after{opacity:1;background-image:repeating-linear-gradient(45deg,#000 0 3px,#fff 3px 9px);background-size:auto}'; document.head.append(st); })()")
+    time.sleep(0.3)
+    box = js(page, "(() => { const r = document.querySelector('.intro').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })()")
+    clip = {"x": box[0] - 2, "y": box[1] + box[3] - 14, "width": box[2] + 4, "height": 18, "scale": 1}
+    def grab():
+        return base64.b64decode(page.call("Page.captureScreenshot", format="png", clip=clip)["result"]["data"])
+    # Studio Frost blurs 24 px, which smooths the stripes before the bend moves them: measure without the frost.
+    js(page, "(() => { const el = document.querySelector('.intro'); el.dataset.f = el.style.backdropFilter; el.style.backdropFilter = el.style.backdropFilter.replace(/blur\\([^)]*\\)/, 'blur(0px)'); })()")
+    time.sleep(0.3)
+    with_bend = grab()
+    js(page, "(() => { const el = document.querySelector('.intro'); el.style.backdropFilter = el.style.backdropFilter.replace(/url\\([^)]*\\)/, ''); })()")
+    time.sleep(0.3)
+    without = grab()
+    js(page, "(() => { const el = document.querySelector('.intro'); el.style.backdropFilter = el.dataset.f; document.getElementById('stripes').remove(); })()")
+    a, b = decode_png(with_bend)[2], decode_png(without)[2]
+    changed = sum(1 for ra, rb in zip(a, b) for pa, pb in zip(ra, rb) if max(abs(x - y) for x, y in zip(pa, pb)) > 6)
+    return changed
+
+
 def targets():
     return json.load(urllib.request.urlopen(f"http://localhost:{PORT}/json/list"))
 
@@ -149,7 +259,7 @@ def main():
         page = wait_for(lambda t: t["type"] == "page" and t["url"].startswith(PAGE), "blocked.test was not redirected")
         assert page["url"] == f"{PAGE}?from=blocked.test", page["url"]
         p = WS(page["webSocketDebuggerUrl"])
-        time.sleep(0.5)
+        wait_stable(p)
         head = js(p, "document.getElementById('blocked-name').textContent")
         opens = js(p, "document.getElementById('opens-at').textContent")
         assert head == "blocked.test is blocked", head
@@ -157,6 +267,12 @@ def main():
         tiles = js(p, "document.querySelectorAll('#grid .tile').length")
         assert tiles == 3, f"starter layout should show 3 tiles, got {tiles}"
         print("PASS: redirect, heading, opens-at, starter tiles")
+        moved = bend_draws(p)
+        assert moved > 50, f"liquid glass bend is not drawn ({moved} pixels changed)"
+        print(f"PASS: the glass bend is drawn ({moved} pixels bend at the pane edge)")
+        ratio, where = worst_contrast(p)
+        assert ratio >= 4.5, f"text on glass too faint: {ratio:.2f}:1 at {where}"
+        print(f"PASS: text on the glass is readable (worst {ratio:.2f}:1 at {where})")
 
         open_tab("https://www.blocked.test/y")
         www = wait_for(lambda t: t["type"] == "page" and t["url"] == f"{PAGE}?from=www.blocked.test",
