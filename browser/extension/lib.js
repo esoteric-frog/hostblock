@@ -4,22 +4,27 @@ const HOST_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)
 const APP_RE = /^[A-Za-z0-9 ._-]{1,60}$/;
 const MAX_TILES = 60, MAX_TITLE = 60, MAX_NOTE = 500;
 
+// ponytail: names past MAX_RULES get no redirect (still blocked by /etc/hosts,
+// they show the plain error); Chrome allows 5000 dynamic rules.
+export const MAX_RULES = 4500;
+
 /** hostblock's `blocked` answer -> DNR rules, or null when the answer is bad.
- * One rule covers every name, so the browser's cap on dynamic rules (5000)
- * can never freeze the list. The regex sends the host that was typed. */
-export function rulesFromBlocked(resp, pageUrl) {
+ * One plain rule per site (urlFilter "||name^" covers its subdomains), with an
+ * extensionPath redirect: Safari-engine browsers that run Chrome extensions
+ * drop rules that mix a site list, a regex and a regexSubstitution. */
+export function rulesFromBlocked(resp) {
   if (!resp || resp.ok !== true || !Array.isArray(resp.names)) return null;
   const names = [...new Set(resp.names.filter((n) => typeof n === "string" && HOST_RE.test(n)))].sort();
-  if (!names.length) return [];
-  return [{
-    id: RULE_BASE,
+  const roots = names.filter((n) => !names.some((p) => n.endsWith("." + p)));
+  return roots.slice(0, MAX_RULES).map((name, i) => ({
+    id: RULE_BASE + i,
     priority: 1,
-    action: { type: "redirect", redirect: { regexSubstitution: `${pageUrl}?from=\\1` } },
-    condition: { requestDomains: names, regexFilter: "^https?://([^/:?#]+).*$", resourceTypes: ["main_frame"] },
-  }];
+    action: { type: "redirect", redirect: { extensionPath: `/realign.html?from=${name}` } },
+    condition: { urlFilter: `||${name}^`, resourceTypes: ["main_frame"] },
+  }));
 }
 
-/** Same matching as requestDomains: the name itself or any subdomain. */
+/** Same matching as the rules' urlFilter "||name^": the name itself or any subdomain. */
 export function isBlockedUrl(url, names) {
   let host;
   try { host = new URL(url).hostname.toLowerCase(); } catch { return false; }
