@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Realign</title>
+  <link rel="icon" href="icons/icon48.png">
+  <link rel="stylesheet" href="realign.css">
+</head>
+<body>
+  <main>
+    <header class="intro">
+      <h1 id="blocked-name">This site is blocked</h1>
+      <p id="opens-at" hidden></p>
+    </header>
+
+    <section id="grid" aria-label="Your tiles"></section>
+
+    <form id="tile-form" hidden>
+      <h2 id="tile-form-title">Add a tile</h2>
+      <label>Kind
+        <select name="kind">
+          <option value="site">Website</option>
+          <option value="app">App</option>
+          <option value="note">Note</option>
+        </select>
+      </label>
+      <label>Title <input name="title" maxlength="60" required></label>
+      <label data-for="site">Address <input name="url" type="url" placeholder="https://"></label>
+      <label data-for="app">App name <input name="app" maxlength="60" placeholder="Notes"></label>
+      <label data-for="note">Text <textarea name="text" maxlength="500" rows="4"></textarea></label>
+      <div class="form-actions">
+        <button type="submit">Save</button>
+        <button type="button" id="tile-cancel">Cancel</button>
+      </div>
+    </form>
+
+    <footer class="tools">
+      <button type="button" id="edit-toggle" aria-pressed="false">Edit</button>
+      <button type="button" id="add-tile" hidden>Add a tile</button>
+      <button type="button" id="export" hidden>Export</button>
+      <label id="import-label" hidden>Import <input id="import" type="file" accept="application/json"></label>
+    </footer>
+    <p id="message" role="status"></p>
+  </main>
+  <script type="module" src="realign.js"></script>
+</body>
+</html>
