@@ -218,7 +218,7 @@ body:not(.settled) .tile { animation: tile-in var(--t-slow) var(--ease-out) both
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.note-title, .note-input {
+.note-title, .note-input, .app-pick {
   display: block;
   width: 100%;
   border: 1px solid var(--line);
@@ -229,7 +229,7 @@ body:not(.settled) .tile { animation: tile-in var(--t-slow) var(--ease-out) both
 }
 .note-title { font: 600 14px/1.3 var(--font-ui); margin-bottom: 8px; }
 .note-input { font: 400 20px/1.4 var(--font-paper); resize: vertical; }
-.note-title:focus-visible, .note-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.note-title:focus-visible, .note-input:focus-visible, .app-pick:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 
 /* ---------- edit mode ---------- */
 body.editing .tile { cursor: grab; }

@@ -29,6 +29,29 @@ async function save(next, blockedNames = [], redraw = true) {
   return true;
 }
 
+// The Mac apps the helper can open, asked for once per page.
+let appList = null;
+async function loadApps() {
+  if (!appList) {
+    try {
+      const r = await chrome.runtime.sendNativeMessage(HOST, { cmd: "apps" });
+      appList = r && r.ok && Array.isArray(r.apps) ? r.apps.filter((a) => typeof a === "string") : [];
+    } catch {
+      appList = [];
+    }
+  }
+  return appList;
+}
+
+/** Fill an app <select>; a current app missing from the list stays chosen. */
+async function fillApps(select, current = "") {
+  const apps = await loadApps();
+  const names = current && !apps.includes(current) ? [current, ...apps] : apps;
+  select.replaceChildren(new Option("Choose an app", ""), ...names.map((a) => new Option(a, a)));
+  select.value = current;
+  if (!apps.length) say("The app list is empty: is the hostblock helper installed?");
+}
+
 async function openApp(app) {
   try {
     const r = await chrome.runtime.sendNativeMessage(HOST, { cmd: "open", app });
@@ -114,6 +137,18 @@ function tileNode(t, i) {
     b.append(sub);
     b.addEventListener("click", () => openApp(t.app));
     el.append(b);
+    if (editing) {
+      const pick = document.createElement("select");
+      pick.className = "app-pick";
+      pick.setAttribute("aria-label", "App to open");
+      fillApps(pick, t.app);
+      pick.addEventListener("change", () => {
+        if (!pick.value) return;
+        const title = t.title === t.app ? pick.value : t.title;
+        save({ version: 1, tiles: layout.tiles.map((x, k) => (k === i ? { ...x, app: pick.value, title } : x)) });
+      });
+      el.append(pick);
+    }
   } else if (editing) {
     const head = document.createElement("input");
     head.className = "note-title";
@@ -216,6 +251,7 @@ function showForm(show) {
 function syncKind() {
   const kind = $("tile-form").elements.kind.value;
   for (const l of $("tile-form").querySelectorAll("label[data-for]")) l.hidden = l.dataset.for !== kind;
+  if (kind === "app") fillApps($("tile-form").elements.app);
 }
 
 async function addFromForm(e) {
@@ -224,7 +260,11 @@ async function addFromForm(e) {
   const kind = f.kind.value;
   const tile = { id: newTileId(), kind, title: f.title.value.trim() };
   if (kind === "site") tile.url = f.url.value.trim();
-  if (kind === "app") tile.app = f.app.value.trim();
+  if (kind === "app") {
+    if (!f.app.value) { say("Choose an app."); return; }
+    tile.app = f.app.value;
+    tile.title ||= tile.app;
+  }
   if (kind === "note") tile.text = f.text.value;
   if (kind !== "note" && !tile.title) { say("Give the tile a title."); return; }
   if (kind === "note" && !tile.text.trim()) { say("Write the note text."); return; }

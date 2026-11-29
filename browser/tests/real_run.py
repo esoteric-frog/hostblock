@@ -34,7 +34,8 @@ state = os.path.join(os.path.dirname(os.path.abspath(__file__)), "answer.json")
 raw = sys.stdin.buffer.read(4)
 if len(raw) == 4:
     msg = json.loads(sys.stdin.buffer.read(struct.unpack("=I", raw)[0]))
-    out = json.load(open(state)) if msg.get("cmd") == "blocked" else {"ok": True}
+    out = (json.load(open(state)) if msg.get("cmd") == "blocked"
+           else {"ok": True, "apps": ["Calendar", "Notes"]} if msg.get("cmd") == "apps" else {"ok": True})
     data = json.dumps(out).encode()
     sys.stdout.buffer.write(struct.pack("=I", len(data)) + data)
     sys.stdout.buffer.flush()
@@ -294,6 +295,25 @@ def main():
         kept = js(p, "document.querySelector('.note-title').value")
         assert focus == "note-input" and kept == "Breathe", (focus, kept)
         print("PASS: editing a note keeps the cursor in the next field")
+
+        # Pick the app from a list: on the add form, and on an app tile in edit mode.
+        js(p, "document.getElementById('add-tile').click()")
+        js(p, "(() => { const f = document.getElementById('tile-form'); f.elements.kind.value = 'app'; f.elements.kind.dispatchEvent(new Event('change')); })()")
+        for _ in range(30):
+            opts = js(p, "[...document.querySelectorAll('#tile-form select[name=app] option')].map(o => o.value).filter(Boolean).join(',')")
+            if opts:
+                break
+            time.sleep(0.1)
+        assert opts == "Calendar,Notes", f"add form app list: {opts!r}"
+        js(p, "(() => { const f = document.getElementById('tile-form'); f.elements.app.value = 'Calendar'; f.elements.app.dispatchEvent(new Event('change')); f.requestSubmit(); })()")
+        time.sleep(0.5)
+        added = js(p, "chrome.storage.local.get('layout').then(s => JSON.stringify(s.layout.tiles.at(-1)))")
+        assert '"app":"Calendar"' in added and '"title":"Calendar"' in added, added
+        js(p, "(() => { const s = document.querySelector('.tile[data-kind=app] select.app-pick'); s.value = 'Calendar'; s.dispatchEvent(new Event('change')); })()")
+        time.sleep(0.5)
+        first = js(p, "chrome.storage.local.get('layout').then(s => s.layout.tiles.find(t => t.kind === 'app').app)")
+        assert first == "Calendar", f"app tile was not switched: {first!r}"
+        print("PASS: an app is picked from a list, on the add form and on an app tile")
 
         open_tab("https://www.blocked.test/y")
         www = wait_for(lambda t: t["type"] == "page" and t["url"] == f"{PAGE}?from=blocked.test",

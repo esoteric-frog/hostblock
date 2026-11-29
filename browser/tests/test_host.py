@@ -51,6 +51,25 @@ class Utilities(unittest.TestCase):
         self.assertEqual(host.app_path("Terminal"), "/System/Applications/Utilities/Terminal.app")
 
 
+class Apps(unittest.TestCase):
+    def test_lists_only_apps_that_open_would_accept(self):
+        r = host.handle({"cmd": "apps"})
+        self.assertTrue(r["ok"], r)
+        self.assertIn("Notes", r["apps"])
+        self.assertEqual(r["apps"], sorted(set(r["apps"]), key=str.lower))
+        for name in r["apps"]:
+            self.assertIsNotNone(host.app_path(name), name)
+
+    def test_skips_hidden_nested_and_linked_out_apps(self):
+        root = tempfile.mkdtemp()
+        apps, elsewhere = os.path.join(root, "Applications"), os.path.join(root, "elsewhere")
+        for d in ["Good.app", ".Hidden.app", "Sub/Deep.app", "Bad+Name.app", "folder"]:
+            os.makedirs(os.path.join(apps, d))
+        os.makedirs(os.path.join(elsewhere, "Evil.app"))
+        os.symlink(os.path.join(elsewhere, "Evil.app"), os.path.join(apps, "Evil.app"))
+        self.assertEqual(host.app_names([apps]), ["Good"])
+
+
 class Handle(unittest.TestCase):
     def test_unknown_command(self):
         self.assertFalse(host.handle({"cmd": "unblock"})["ok"])
