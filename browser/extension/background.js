@@ -1,7 +1,6 @@
 import { refresh } from "./refresh.js";
 import { HOST } from "./lib.js";
 const api = {
-  pageUrl: chrome.runtime.getURL("realign.html"),
   send: (msg) => chrome.runtime.sendNativeMessage(HOST, msg),
   getRules: () => chrome.declarativeNetRequest.getDynamicRules(),
   setRules: (u) => chrome.declarativeNetRequest.updateDynamicRules(u),

@@ -296,8 +296,8 @@ def main():
         print("PASS: editing a note keeps the cursor in the next field")
 
         open_tab("https://www.blocked.test/y")
-        www = wait_for(lambda t: t["type"] == "page" and t["url"] == f"{PAGE}?from=www.blocked.test",
-                       "www.blocked.test was not redirected with its own host")
+        www = wait_for(lambda t: t["type"] == "page" and t["url"] == f"{PAGE}?from=blocked.test",
+                       "www.blocked.test was not redirected to the blocked name's page")
         assert www
 
         site = tmp / "site"
@@ -312,7 +312,7 @@ def main():
         time.sleep(0.5)
         shown = js(f, "document.body ? document.body.innerText.trim() : ''")
         assert shown == "", f"framed page still renders: {shown[:60]!r}"
-        print("PASS: www host passed through, page refuses to run in a frame")
+        print("PASS: www goes to the page for the blocked name, page refuses to run in a frame")
 
         answer.write_text(json.dumps({"ok": True, "names": [], "until": {}}))
         js(w, "self.hbRefresh()")
