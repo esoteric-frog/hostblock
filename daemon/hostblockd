@@ -25,7 +25,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone, time as dtime
 
 # HOSTBLOCK_TEST_ROOT relocates every path under a sandbox directory and drops
 # the root requirement, so the watch/revert behaviour can be exercised by an
@@ -212,6 +212,127 @@ def expand(domain):
         apex = domain[4:]
         return [domain, apex] if "." in apex else [domain]
     return [domain, "www." + domain]
+
+
+# --------------------------------------------------------------------------
+# timed rules
+# --------------------------------------------------------------------------
+
+DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]   # index == weekday()
+TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+BLOCK_MODES = ("during", "outside")
+TICK = 1.0 if TEST_ROOT else 60.0       # how often timed rules are re-checked
+TEST_CLOCK = os.path.join(TEST_ROOT, "now") if TEST_ROOT else ""
+
+
+def now_local():
+    """Naive local time. Under HOSTBLOCK_TEST_ROOT the file <root>/now
+    (e.g. 2026-11-30T09:30) replaces the clock, so a test can move time
+    while the daemon runs. The launchd plist never sets the test root."""
+    if TEST_CLOCK:
+        try:
+            with open(TEST_CLOCK, encoding="utf-8") as fh:
+                return datetime.fromisoformat(fh.read().strip())
+        except FileNotFoundError:
+            pass
+    return datetime.now().replace(microsecond=0)
+
+
+def parse_days(raw):
+    """'mon-fri', 'sat,sun', 'daily' or a list -> day names in week order.
+    A range may wrap ('fri-mon'). Raises ValueError."""
+    if isinstance(raw, list):
+        parts = raw
+    else:
+        text = str(raw).strip().lower()
+        if text == "daily":
+            return list(DAYS)
+        parts = text.split(",")
+    picked = set()
+    for part in parts:
+        part = str(part).strip().lower()
+        if "-" in part:
+            a, b = part.split("-", 1)
+            if a not in DAYS or b not in DAYS:
+                raise ValueError(f"unknown day range {part!r}")
+            k = DAYS.index(a)
+            while True:
+                picked.add(DAYS[k])
+                if DAYS[k] == b:
+                    break
+                k = (k + 1) % 7
+        elif part in DAYS:
+            picked.add(part)
+        elif part:
+            raise ValueError(f"unknown day {part!r} (use mon..sun)")
+    if not picked:
+        raise ValueError("pick at least one day")
+    return [d for d in DAYS if d in picked]
+
+
+def _minutes(hhmm):
+    m = TIME_RE.match(str(hhmm))
+    if not m:
+        raise ValueError(f"time must be HH:MM, 24 hour (got {hhmm!r})")
+    return int(m.group(1)) * 60 + int(m.group(2))
+
+
+def validate_rule(raw):
+    """-> (rule, None) or (None, reason). The one check for a timed rule,
+    used for new rules AND for rules loaded from disk."""
+    if not isinstance(raw, dict):
+        return None, "rule must be an object"
+    domain, reason = normalize(raw.get("domain", ""))
+    if reason:
+        return None, reason
+    try:
+        days = parse_days(raw.get("days", ""))
+        start, end = _minutes(raw.get("from", "")), _minutes(raw.get("to", ""))
+    except ValueError as exc:
+        return None, str(exc)
+    if start == end:
+        return None, "from and to are the same time"
+    if raw.get("block") not in BLOCK_MODES:
+        return None, "block must be 'during' or 'outside'"
+    return {"domain": domain, "names": expand(domain), "days": days,
+            "from": raw["from"], "to": raw["to"], "block": raw["block"]}, None
+
+
+def window_open(rule, now):
+    """True when `now` is inside the window. End is exclusive. An overnight
+    window belongs to the day it starts on."""
+    start, end = _minutes(rule["from"]), _minutes(rule["to"])
+    t = now.hour * 60 + now.minute
+    today, yesterday = DAYS[now.weekday()], DAYS[(now.weekday() - 1) % 7]
+    if start < end:
+        return today in rule["days"] and start <= t < end
+    return (today in rule["days"] and t >= start) or (yesterday in rule["days"] and t < end)
+
+
+def blocked_now(rule, now):
+    inside = window_open(rule, now)
+    return inside if rule["block"] == "during" else not inside
+
+
+def any_blocked(rules, now):
+    return any(blocked_now(r, now) for r in rules)
+
+
+def first_change(rules, now):
+    """The first window edge after `now` where any_blocked() flips, or None."""
+    state = any_blocked(rules, now)
+    edges = set()
+    for r in rules:
+        for hhmm in (r["from"], r["to"]):
+            h, m = divmod(_minutes(hhmm), 60)
+            for d in range(9):          # 8 days covers every weekly pattern
+                dt = datetime.combine(now.date() + timedelta(days=d), dtime(h, m))
+                if dt > now:
+                    edges.add(dt)
+    for dt in sorted(edges):
+        if any_blocked(rules, dt) != state:
+            return dt
+    return None
 
 
 # --------------------------------------------------------------------------
