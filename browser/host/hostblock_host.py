@@ -4,8 +4,11 @@
 Two commands only: `blocked` (asks hostblock what is blocked now) and `open`
 (opens a Mac app by name). It cannot change what hostblock blocks.
 """
+import base64
 import json
 import os
+import plistlib
+import tempfile
 import re
 import struct
 import subprocess
@@ -38,9 +41,43 @@ def app_path(name, dirs=APP_DIRS):
         return None
     for d in dirs:
         path = os.path.join(d, name + ".app")
-        if os.path.isdir(path) and os.path.dirname(os.path.realpath(path)) == os.path.realpath(d):
+        if not os.path.isdir(path):
+            continue
+        real = os.path.realpath(path)
+        # A link is trusted only in a root-owned folder (Safari in /Applications
+        # links into the system); a link in the user's own folder is refused.
+        inside = os.path.dirname(real) == os.path.realpath(d)
+        if inside or (os.stat(d).st_uid == 0 and real.endswith(".app") and os.path.islink(path)):
             return path
     return None
+
+
+def icon_png(app):
+    """The app's own icon as PNG bytes (128 px), or None. `app` is a checked .app path."""
+    try:
+        with open(os.path.join(app, "Contents", "Info.plist"), "rb") as fh:
+            info = plistlib.load(fh)
+    except (OSError, ValueError, plistlib.InvalidFileException):
+        return None
+    with tempfile.TemporaryDirectory() as tmp:
+        out = os.path.join(tmp, "icon.png")
+        name = info.get("CFBundleIconFile") if isinstance(info, dict) else None
+        if isinstance(name, str) and name and "/" not in name:
+            icns = os.path.join(app, "Contents", "Resources", name if name.endswith(".icns") else name + ".icns")
+            if os.path.isfile(icns):
+                subprocess.run(["/usr/bin/sips", "-s", "format", "png", "-Z", "128", icns, "--out", out],
+                               capture_output=True, timeout=10)
+        if not os.path.isfile(out):
+            # Apps that keep their icon in an asset catalog: ask Quick Look for it.
+            subprocess.run(["/usr/bin/qlmanage", "-t", "-s", "128", "-o", tmp, app], capture_output=True, timeout=15)
+            ql = os.path.join(tmp, os.path.basename(app) + ".png")
+            if os.path.isfile(ql):
+                out = ql
+        if not os.path.isfile(out):
+            return None
+        with open(out, "rb") as fh:
+            data = fh.read()
+    return data if data.startswith(b"\x89PNG") and len(data) < 200 * 1024 else None
 
 
 def handle(msg):
@@ -61,6 +98,12 @@ def handle(msg):
             return {"ok": True}
         except (OSError, subprocess.SubprocessError) as exc:
             return {"ok": False, "error": str(exc)}
+    if cmd == "icon":
+        path = app_path(msg.get("app"))
+        png = icon_png(path) if path else None
+        if not png:
+            return {"ok": False, "error": "No icon for that app."}
+        return {"ok": True, "png": base64.b64encode(png).decode("ascii")}
     return {"ok": False, "error": "unknown command"}
 
 

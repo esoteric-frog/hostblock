@@ -134,6 +134,13 @@ def main():
         sw = wait_for(lambda t: t["type"] == "service_worker" and t["url"].startswith(f"chrome-extension://{EXT_ID}/"),
                       "extension service worker did not start")
         w = WS(sw["webSocketDebuggerUrl"])
+        # The worker target shows up before its module has run; wait for it.
+        for _ in range(50):
+            if js(w, "typeof self.hbRefresh") == "function":
+                break
+            time.sleep(0.1)
+        else:
+            sys.exit("FAIL: background script never finished loading")
         js(w, "self.hbRefresh()")
         rules = js(w, "chrome.declarativeNetRequest.getDynamicRules().then(r => r.length)")
         assert rules == 1, f"expected 1 rule, got {rules}"
