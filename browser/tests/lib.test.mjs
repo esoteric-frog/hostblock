@@ -5,12 +5,22 @@ import { rulesFromBlocked, isBlockedUrl, validateLayout, STARTER, RULE_BASE } fr
 const PAGE = "chrome-extension://abc/realign.html";
 const ok = (names) => ({ ok: true, names, until: {} });
 
-test("one main_frame redirect rule per name", () => {
+test("one main_frame rule covers every name and sends the real host", () => {
   const rules = rulesFromBlocked(ok(["reddit.com", "www.reddit.com"]), PAGE);
-  assert.equal(rules.length, 2);
-  assert.deepEqual(rules[0].condition, { requestDomains: ["reddit.com"], resourceTypes: ["main_frame"] });
-  assert.equal(rules[0].action.redirect.url, PAGE + "?from=reddit.com");
+  assert.equal(rules.length, 1);
   assert.equal(rules[0].id, RULE_BASE);
+  assert.deepEqual(rules[0].condition.requestDomains, ["reddit.com", "www.reddit.com"]);
+  assert.deepEqual(rules[0].condition.resourceTypes, ["main_frame"]);
+  const re = new RegExp(rules[0].condition.regexFilter);
+  const sub = rules[0].action.redirect.regexSubstitution;
+  const out = (u) => u.replace(re, sub.replace(/\\(\d)/g, "$$$1"));
+  assert.equal(out("https://www.reddit.com/r/x?y=1"), PAGE + "?from=www.reddit.com");
+  assert.equal(out("http://reddit.com:8080/"), PAGE + "?from=reddit.com");
+});
+
+test("thousands of names still give one rule (no 5000-rule ceiling)", () => {
+  const names = Array.from({ length: 6000 }, (_, i) => `n${i}.test`);
+  assert.equal(rulesFromBlocked(ok(names), PAGE).length, 1);
 });
 
 test("rules drop a name that is no longer blocked", () => {
@@ -25,7 +35,7 @@ test("bad answers give null, so the caller keeps the old rules", () => {
 
 test("names that are not plain hostnames are skipped", () => {
   const rules = rulesFromBlocked(ok(["good.com", "bad/../x", "", 7, "UP.com"]), PAGE);
-  assert.deepEqual(rules.map((r) => r.condition.requestDomains[0]), ["good.com"]);
+  assert.deepEqual(rules[0].condition.requestDomains, ["good.com"]);
 });
 
 test("rule matches subdomains (requestDomains semantics)", () => {

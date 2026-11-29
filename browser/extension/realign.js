@@ -1,5 +1,12 @@
 import { HOST, STARTER, isBlockedUrl, newTileId, opensAtText, validateLayout } from "./lib.js";
 
+// Refuse to run inside a frame: any website can embed a web-accessible page,
+// and a hidden frame could trick clicks on Remove or an app tile.
+if (window.top !== window) {
+  document.documentElement.replaceChildren();
+  throw new Error("realign.html refuses to run in a frame");
+}
+
 const $ = (id) => document.getElementById(id);
 const MAX_IMPORT = 200 * 1024;
 let layout = STARTER;
@@ -100,8 +107,9 @@ function tileNode(t, i) {
     el.addEventListener("dragover", (e) => e.preventDefault());
     el.addEventListener("drop", (e) => {
       e.preventDefault();
-      const from = Number(e.dataTransfer.getData("text/plain"));
-      if (!Number.isInteger(from) || from === i) return;
+      const raw = e.dataTransfer.getData("text/plain");
+      const from = Number(raw);
+      if (!/^\d+$/.test(raw) || from >= layout.tiles.length || from === i) return;
       const tiles = [...layout.tiles];
       const [moved] = tiles.splice(from, 1);
       tiles.splice(i, 0, moved);

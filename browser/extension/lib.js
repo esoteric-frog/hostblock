@@ -4,16 +4,19 @@ const HOST_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)
 const APP_RE = /^[A-Za-z0-9 ._-]{1,60}$/;
 const MAX_TILES = 60, MAX_TITLE = 60, MAX_NOTE = 500;
 
-/** hostblock's `blocked` answer -> DNR rules, or null when the answer is bad. */
+/** hostblock's `blocked` answer -> DNR rules, or null when the answer is bad.
+ * One rule covers every name, so the browser's cap on dynamic rules (5000)
+ * can never freeze the list. The regex sends the host that was typed. */
 export function rulesFromBlocked(resp, pageUrl) {
   if (!resp || resp.ok !== true || !Array.isArray(resp.names)) return null;
   const names = [...new Set(resp.names.filter((n) => typeof n === "string" && HOST_RE.test(n)))].sort();
-  return names.map((name, i) => ({
-    id: RULE_BASE + i,
+  if (!names.length) return [];
+  return [{
+    id: RULE_BASE,
     priority: 1,
-    action: { type: "redirect", redirect: { url: `${pageUrl}?from=${encodeURIComponent(name)}` } },
-    condition: { requestDomains: [name], resourceTypes: ["main_frame"] },
-  }));
+    action: { type: "redirect", redirect: { regexSubstitution: `${pageUrl}?from=\\1` } },
+    condition: { requestDomains: names, regexFilter: "^https?://([^/:?#]+).*$", resourceTypes: ["main_frame"] },
+  }];
 }
 
 /** Same matching as requestDomains: the name itself or any subdomain. */
