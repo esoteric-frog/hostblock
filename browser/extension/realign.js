@@ -12,6 +12,7 @@ const MAX_IMPORT = 200 * 1024;
 let layout = STARTER;
 let names = [];
 let editing = false;
+let icons = {};      // app name -> data URL, cached in storage
 
 function say(text) { $("message").textContent = text; }
 
@@ -95,7 +96,14 @@ function tileNode(t, i) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "tile-link";
-    b.append(kindLabel("app", "App"), title);
+    const img = document.createElement("img");
+    img.className = "tile-icon";
+    img.alt = "";
+    img.width = 48;
+    img.height = 48;
+    if (icons[t.app]) img.src = icons[t.app];
+    else img.dataset.pending = t.app;
+    b.append(img, title);
     const sub = document.createElement("p");
     sub.className = "tile-sub";
     sub.textContent = "Open app";
@@ -158,6 +166,25 @@ function tileNode(t, i) {
   return el;
 }
 
+// Ask the helper once per app for its own icon, then keep it in storage.
+async function loadIcons() {
+  const wanted = [...new Set(layout.tiles.filter((t) => t.kind === "app" && !icons[t.app]).map((t) => t.app))];
+  if (!wanted.length) return;
+  for (const app of wanted) {
+    try {
+      const r = await chrome.runtime.sendNativeMessage(HOST, { cmd: "icon", app });
+      if (r && r.ok && typeof r.png === "string" && /^[A-Za-z0-9+/=]+$/.test(r.png)) icons[app] = `data:image/png;base64,${r.png}`;
+    } catch { return; }   // no helper: keep the plain look
+  }
+  const keep = new Set(layout.tiles.filter((t) => t.kind === "app").map((t) => t.app));
+  icons = Object.fromEntries(Object.entries(icons).filter(([k]) => keep.has(k)));
+  await chrome.storage.local.set({ icons });
+  for (const img of document.querySelectorAll("img.tile-icon[data-pending]")) {
+    const src = icons[img.dataset.pending];
+    if (src) { img.src = src; delete img.dataset.pending; }
+  }
+}
+
 function render() {
   const grid = $("grid");
   grid.replaceChildren(...layout.tiles.map(tileNode));
@@ -168,6 +195,7 @@ function render() {
     grid.append(empty);
   }
   document.body.classList.toggle("editing", editing);
+  loadIcons();
   $("edit-toggle").textContent = editing ? "Done" : "Edit";
   $("edit-toggle").setAttribute("aria-pressed", String(editing));
   for (const id of ["add-tile", "export", "import-label"]) $(id).hidden = !editing;
@@ -219,7 +247,8 @@ async function importLayout(e) {
 
 async function start() {
   const from = new URLSearchParams(location.search).get("from") || "";
-  const store = await chrome.storage.local.get(["layout", "blocked"]);
+  const store = await chrome.storage.local.get(["layout", "blocked", "icons"]);
+  icons = store.icons && typeof store.icons === "object" ? store.icons : {};
   names = (store.blocked && Array.isArray(store.blocked.names)) ? store.blocked.names : [];
   if (from) {
     $("blocked-name").textContent = `${from.replace(/^www\./, "")} is blocked`;
