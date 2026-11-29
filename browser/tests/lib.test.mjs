@@ -63,3 +63,35 @@ test("a good layout comes back clean, without extra keys", () => {
   assert.equal(r.ok, true);
   assert.deepEqual(r.layout.tiles[0], { id: "a", kind: "app", title: "Notes", app: "Notes" });
 });
+
+import { refresh } from "../extension/refresh.js";
+
+function fakeApi(answer) {
+  const calls = { set: [], saved: [] };
+  return {
+    calls,
+    api: {
+      pageUrl: PAGE,
+      send: async () => { if (answer instanceof Error) throw answer; return answer; },
+      getRules: async () => [{ id: 1000 }, { id: 1001 }],
+      setRules: async (u) => calls.set.push(u),
+      save: async (o) => calls.saved.push(o),
+    },
+  };
+}
+
+test("updates rules from a good answer", async () => {
+  const { api, calls } = fakeApi(ok(["reddit.com"]));
+  assert.equal(await refresh(api), "updated");
+  assert.deepEqual(calls.set[0].removeRuleIds, [1000, 1001]);
+  assert.equal(calls.set[0].addRules.length, 1);
+  assert.equal(calls.saved[0].blocked.names[0], "reddit.com");
+});
+
+test("keeps last rules when helper fails", async () => {
+  for (const answer of [new Error("no host"), { ok: false, error: "down" }]) {
+    const { api, calls } = fakeApi(answer);
+    assert.equal(await refresh(api), "kept");
+    assert.equal(calls.set.length, 0);
+  }
+});
