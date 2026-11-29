@@ -1,3 +1,7 @@
+/* Hallmark: custom (taste card System, Glasshouse sharp) · genre modern-minimal · signature: the blocked pane with its exact opening time
+   critique: Operate surface; standard layout and controls, brand in the glass and the hairline grid
+   waiver 29: glass is a user pin (TASTE.md depth glossy, liquid glass look 2)
+   waiver F24: the 1px glass edge plus shadow is the System edge rule for glass levels */
 /* Realignment page: Glasshouse, sharp and near-colourless.
    Every value comes from the tokens below (taste card, System section). */
 :root {
@@ -33,13 +37,28 @@
   --font-ui: -apple-system, "SF Pro Text", system-ui, sans-serif;
   --font-display: -apple-system, "SF Pro Display", system-ui, sans-serif;
   --font-paper: ui-serif, "New York", Georgia, serif;
+
+  /* Fixed tints used once each. */
+  --white-95: rgba(255, 255, 255, 0.95);
+  --white-90: rgba(255, 255, 255, 0.9);
+  --white-85: rgba(255, 255, 255, 0.85);
+  --white-80: rgba(255, 255, 255, 0.8);
+  --white-70: rgba(255, 255, 255, 0.7);
+  --pool-grey: rgba(205, 210, 214, 0.55);
+  --focus: rgba(17, 19, 21, 0.4);
+  --ink-18: rgba(17, 19, 21, 0.18);
+  --ink-14: rgba(17, 19, 21, 0.14);
+  --ink-06: rgba(17, 19, 21, 0.06);
+  --ink-025: rgba(17, 19, 21, 0.025);
+
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { min-height: 100%; }
+html { min-height: 100%; overflow-x: clip; }
 body {
   margin: 0;
+  overflow-x: clip;
   min-height: 100vh;
   color: var(--ink);
   font: 15px/1.5 var(--font-ui);
@@ -53,9 +72,9 @@ body::before {
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(520px 360px at 14% 18%, rgba(255, 255, 255, 0.95), transparent 70%),
-    radial-gradient(460px 380px at 86% 34%, rgba(255, 255, 255, 0.8), transparent 70%),
-    radial-gradient(640px 420px at 62% 100%, rgba(205, 210, 214, 0.55), transparent 70%);
+    radial-gradient(520px 360px at 14% 18%, var(--white-95), transparent 70%),
+    radial-gradient(460px 380px at 86% 34%, var(--white-80), transparent 70%),
+    radial-gradient(640px 420px at 62% 100%, var(--pool-grey), transparent 70%);
 }
 /* The mullion grid: a hairline frame across the whole page. */
 body::after {
@@ -64,12 +83,12 @@ body::after {
   inset: 0;
   pointer-events: none;
   background-image:
-    linear-gradient(rgba(255, 255, 255, 0.9) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.9) 1px, transparent 1px);
+    linear-gradient(var(--white-90) 1px, transparent 1px),
+    linear-gradient(90deg, var(--white-90) 1px, transparent 1px);
   background-size: 240px 200px;
   opacity: 0.6;
 }
-::selection { background: rgba(17, 19, 21, 0.14); }
+::selection { background: var(--ink-14); }
 
 main {
   position: relative;
@@ -92,13 +111,14 @@ main {
   -webkit-backdrop-filter: blur(24px) saturate(1.3);
 }
 #blocked-name {
+  text-wrap: balance;
   margin: 0;
   font: 600 52px/1.05 var(--font-display);
   letter-spacing: -0.035em;
   overflow-wrap: anywhere;
 }
 #opens-at {
-  margin: 14px 0 0;
+  margin: 12px 0 0;
   font-size: 17px;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
@@ -137,11 +157,11 @@ body:not(.settled) .tile { animation: tile-in var(--t-slow) var(--ease-out) both
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 18px;
+  gap: 16px;
   flex: 1;
   width: 100%;
   min-height: 130px;
-  padding: 18px 20px;
+  padding: 16px 20px;
   border: 0;
   border-radius: inherit;
   background: none;
@@ -153,41 +173,42 @@ body:not(.settled) .tile { animation: tile-in var(--t-slow) var(--ease-out) both
 }
 .tile:has(.tile-link:hover) { transform: translateY(-2px); box-shadow: var(--highlight), var(--shadow-1-up); }
 .tile:has(.tile-link:active) { transform: scale(0.985); transition-duration: var(--t-fast); }
-.tile-link:focus-visible { outline: 2px solid rgba(17, 19, 21, 0.4); outline-offset: 2px; }
+.tile-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 .tile-kind {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   font-size: 12.5px;
   color: var(--ink-2);
 }
 .tile-kind svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.3; }
 .tile h2 {
+  text-wrap: balance;
   margin: 0;
   font: 600 18px/1.25 var(--font-display);
   letter-spacing: -0.015em;
   overflow-wrap: anywhere;
 }
 .tile-sub { margin: 2px 0 0; font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; }
-.tile-link h2 + .tile-sub { margin-top: -14px; }
+.tile-link h2 + .tile-sub { margin-top: -12px; }
 
 .tile-icon {
   width: 48px;
   height: 48px;
   object-fit: contain;
-  filter: drop-shadow(0 2px 3px rgba(17, 19, 21, 0.18));
+  filter: drop-shadow(0 2px 3px var(--ink-18));
 }
-.tile-icon[data-pending] { border-radius: 11px; background: rgba(17, 19, 21, 0.06); }
+.tile-icon[data-pending] { border-radius: 11px; background: var(--ink-06); }
 .tile-link .tile-icon + h2 { margin-top: auto; }
 
-.tile.is-blocked { padding: 18px 20px; opacity: 0.6; }
+.tile.is-blocked { padding: 16px 20px; opacity: 0.6; }
 .tile.is-blocked .tile-sub { color: var(--ink-3); }
 
 /* ---------- the note: a normal glass tile holding your own text ---------- */
 .tile[data-kind="note"] {
   grid-column: span 2;
-  padding: 22px 26px 24px;
+  padding: 24px;
 }
 .tile[data-kind="note"] h2 { font: 600 17px/1.3 var(--font-display); margin-bottom: 8px; }
 .tile-text {
@@ -202,13 +223,13 @@ body:not(.settled) .tile { animation: tile-in var(--t-slow) var(--ease-out) both
   width: 100%;
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
-  background: rgba(17, 19, 21, 0.025);
+  background: var(--ink-025);
   color: var(--ink);
-  padding: 7px 9px;
+  padding: 8px;
 }
 .note-title { font: 600 14px/1.3 var(--font-ui); margin-bottom: 8px; }
 .note-input { font: 400 20px/1.4 var(--font-paper); resize: vertical; }
-.note-title:focus-visible, .note-input:focus-visible { outline: 2px solid rgba(17, 19, 21, 0.4); outline-offset: 1px; }
+.note-title:focus-visible, .note-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 
 /* ---------- edit mode ---------- */
 body.editing .tile { cursor: grab; }
@@ -217,13 +238,13 @@ body.editing .tile { cursor: grab; }
   gap: 4px;
   padding: 0 12px 12px;
 }
-.tile[data-kind="note"] .tile-edit, .tile.is-blocked .tile-edit { padding: 10px 0 0; }
+.tile[data-kind="note"] .tile-edit, .tile.is-blocked .tile-edit { padding: 8px 0 0; }
 .tile-edit button {
   font: 500 12px/1 var(--font-ui);
-  padding: 6px 9px;
+  padding: 4px 8px;
   border-radius: var(--r-sm);
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.7);
+  background: var(--white-70);
   color: var(--ink);
   cursor: pointer;
   transition: background var(--t-fast) var(--ease-out);
@@ -238,14 +259,14 @@ body.editing .tile { cursor: grab; }
   gap: 8px;
   margin-top: 32px;
   padding-top: 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.9);
+  border-top: 1px solid var(--white-90);
 }
 .tools button, .tools label, #tile-form button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font: 500 13px/1 var(--font-ui);
-  padding: 9px 14px;
+  padding: 8px 16px;
   border-radius: var(--r-sm);
   border: 1px solid var(--edge);
   background: var(--glass-2);
@@ -256,9 +277,9 @@ body.editing .tile { cursor: grab; }
   cursor: pointer;
   transition: transform var(--t-fast) var(--ease-out), background var(--t-fast) var(--ease-out);
 }
-.tools button:hover, .tools label:hover, #tile-form button:hover { background: rgba(255, 255, 255, 0.8); }
+.tools button:hover, .tools label:hover, #tile-form button:hover { background: var(--white-80); }
 .tools button:active, #tile-form button:active { transform: scale(0.985); }
-.tools button:focus-visible, #tile-form button:focus-visible, .tools label:focus-within { outline: 2px solid rgba(17, 19, 21, 0.4); outline-offset: 2px; }
+.tools button:focus-visible, #tile-form button:focus-visible, .tools label:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 #edit-toggle[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 #import { position: absolute; width: 1px; height: 1px; opacity: 0; }
 
@@ -268,7 +289,7 @@ body.editing .tile { cursor: grab; }
   gap: 12px;
   max-width: 420px;
   margin: 24px 0 0 auto;
-  padding: 22px;
+  padding: 24px;
   border-radius: var(--r-lg);
   background: var(--sheen), var(--glass-2);
   border: 1px solid var(--edge);
@@ -280,17 +301,17 @@ body.editing .tile { cursor: grab; }
 #tile-form[hidden], #tile-form label[hidden] { display: none; }
 @keyframes form-in { from { opacity: 0; transform: translateY(8px); } }
 #tile-form h2 { margin: 0; font: 600 17px/1.2 var(--font-display); letter-spacing: -0.01em; }
-#tile-form label { display: grid; gap: 5px; font-size: 13px; color: var(--ink-2); }
+#tile-form label { display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); }
 #tile-form input, #tile-form select, #tile-form textarea {
   font: 400 15px/1.4 var(--font-ui);
   color: var(--ink);
-  padding: 8px 10px;
+  padding: 8px 12px;
   border-radius: var(--r-sm);
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.85);
+  background: var(--white-85);
 }
 #tile-form textarea { font-family: var(--font-paper); font-size: 16px; resize: vertical; }
-#tile-form input:focus-visible, #tile-form select:focus-visible, #tile-form textarea:focus-visible { outline: 2px solid rgba(17, 19, 21, 0.4); outline-offset: 1px; }
+#tile-form input:focus-visible, #tile-form select:focus-visible, #tile-form textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .form-actions { display: flex; gap: 8px; justify-content: flex-end; }
 .form-actions button[type="submit"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 
@@ -310,3 +331,4 @@ body.editing .tile { cursor: grab; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+button:disabled { opacity: 0.45; cursor: not-allowed; }

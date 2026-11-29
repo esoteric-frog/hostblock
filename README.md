@@ -136,11 +136,28 @@ hostblock blocked                   # what is blocked right now, and until when
 - Rules use the Mac's clock. Changing the clock or the time zone opens a timed
   site. That needs the admin password.
 
+### Realignment page (Helium)
+
+A blocked site normally shows a browser error. With the extension, Helium shows
+your own page instead: which site is blocked, when it opens, and tiles for the
+sites, Mac apps and notes you would rather use.
+
+1. `./browser/host/install.sh` (lets the page ask hostblock what is blocked and open apps)
+2. In `helium://extensions`, turn on **Developer mode**.
+3. Click **Load unpacked** and pick the `browser/extension` folder.
+
+On the page, click **Edit** to add, move or remove tiles. A note tile holds
+your own text. **Export** and **Import** save the layout as a file. The
+extension cannot unblock anything: the helper only reads the blocked list,
+opens apps from the Applications folders, and reads app icons.
+
 ## Test
 
 ```sh
 python3 -m unittest discover -s tests -v
 ./test.sh
+node --test browser/tests/
+python3 -m unittest browser/tests/test_host.py
 ```
 
 The unit checks cover the timed-rule logic. `test.sh` runs the real daemon and
