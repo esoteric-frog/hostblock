@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Native messaging helper for the hostblock realign extension.
 
-Two commands only: `blocked` (asks hostblock what is blocked now) and `open`
-(opens a Mac app by name). It cannot change what hostblock blocks.
+Four commands only: `blocked` (asks hostblock what is blocked now), `open`
+(opens a Mac app by name), `apps` (lists those app names) and `icon`.
+It cannot change what hostblock blocks.
 """
 import base64
 import json
@@ -53,6 +54,20 @@ def app_path(name, dirs=APP_DIRS):
     return None
 
 
+def app_names(dirs=APP_DIRS):
+    """Every app name `open` would accept, sorted, for the page's app picker."""
+    names = set()
+    for d in dirs:
+        try:
+            entries = os.listdir(d)
+        except OSError:
+            continue
+        for e in entries:
+            if e.endswith(".app") and app_path(e[:-4], [d]):
+                names.add(e[:-4])
+    return sorted(names, key=str.lower)
+
+
 def icon_png(app):
     """The app's own icon as PNG bytes (128 px), or None. `app` is a checked .app path."""
     try:
@@ -99,6 +114,8 @@ def handle(msg):
             return {"ok": True}
         except (OSError, subprocess.SubprocessError) as exc:
             return {"ok": False, "error": str(exc)}
+    if cmd == "apps":
+        return {"ok": True, "apps": app_names()}
     if cmd == "icon":
         path = app_path(msg.get("app"))
         png = icon_png(path) if path else None
