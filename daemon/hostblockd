@@ -110,7 +110,11 @@ def load_state():
         log(f"FATAL: {STATE_FILE}: schedules is not a list")
         sys.exit(1)
     for item in data["schedules"]:
-        reason = validate_rule(item)[1]
+        clean, reason = validate_rule(item)
+        if not reason and any(item.get(k) != v for k, v in clean.items()):
+            # The rest of the daemon reads the stored fields as they are, so a
+            # stored rule must already be in its checked form.
+            reason = "stored fields differ from the checked rule"
         if reason:
             # Same rule as a parse error: never start with fewer blocks.
             log(f"FATAL: {STATE_FILE}: bad timed rule {item!r}: {reason}")
@@ -564,7 +568,9 @@ class Blocker:
         audit("schedule-add", f"uid={uid} {rule['domain']} {','.join(rule['days'])} "
                               f"{rule['from']}-{rule['to']} block {rule['block']}")
         log(f"timed rule added for {rule['domain']} (uid {uid})")
-        return {"ok": True, "rule": rule, "blockedNow": blocked_now(rule, now_local())}
+        # The site's state, not the new rule's: another rule may block it now.
+        now_blocked = {n for g in blocked_groups(self.state, now_local()) for n in g}
+        return {"ok": True, "rule": rule, "blockedNow": bool(now_blocked & set(rule["names"]))}
 
     def blocked(self):
         now = now_local()
@@ -732,6 +738,24 @@ def make_socket():
     return srv
 
 
+LOCK_FILE = os.path.join(STATE_DIR, "hostblockd.lock")
+
+
+def acquire_lock():
+    """-> an open fd holding an exclusive lock, or None if another daemon has it.
+    Two daemons undo each other's writes and one can save stale state over the
+    other's, so a second copy must exit before it loads anything."""
+    import fcntl
+    os.makedirs(STATE_DIR, mode=0o755, exist_ok=True)
+    fd = os.open(LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        return None
+    return fd
+
+
 def peer_uid(conn):
     uid = ctypes.c_uint32(0)
     gid = ctypes.c_uint32(0)
@@ -798,6 +822,10 @@ def main():
     if TEST_ROOT:
         os.makedirs(ETC, exist_ok=True)
         log(f"TEST MODE: sandboxed under {TEST_ROOT}")
+
+    lock_fd = acquire_lock()      # held for the life of the process
+    if lock_fd is None:
+        sys.exit(f"another hostblockd is running ({LOCK_FILE} is locked)")
 
     blocker = Blocker()
     watch = HostsWatch()

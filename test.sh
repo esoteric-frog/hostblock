@@ -34,6 +34,11 @@ grep -q $'127.0.0.1\texample.com' "$HOSTS" || fail "delete was not reverted"
 grep -q $'127.0.0.1\tlocalhost' "$HOSTS" || fail "localhost was not restored"
 
 python3 cli/hostblock status --json | grep -q '"hostsInSync": true' || fail "status not in sync"
+
+# a second daemon must refuse to start, and leave the first one serving
+python3 -u daemon/hostblockd > "$ROOT/second.log" 2>&1 && fail "a second daemon started"
+grep -q "another hostblockd is running" "$ROOT/second.log" || fail "second daemon exited for another reason"
+python3 cli/hostblock status --json | grep -q '"ok": true' || fail "first daemon stopped serving"
 echo "PASS: add, refuse, no remove, revert edit, revert delete"
 
 # --- timed rules (the test clock is the file $ROOT/now) ---
