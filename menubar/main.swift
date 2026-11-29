@@ -63,6 +63,19 @@ enum Model {
         return out
     }
 
+    static let dayKeys = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+
+    static func hhmm(_ d: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "HH:mm"
+        return f.string(from: d)
+    }
+
+    static func at(_ hour: Int) -> Date {
+        Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: Date()) ?? Date()
+    }
+
     static func shortDate(_ iso: String) -> String {
         let f = ISO8601DateFormatter()
         guard let d = f.date(from: iso) else { return iso }
@@ -128,6 +141,15 @@ final class PanelViewController: NSViewController, NSTextFieldDelegate {
     private let confirmButton = NSButton(title: "Block permanently", target: nil, action: nil)
     private let cancelButton = NSButton(title: "Cancel", target: nil, action: nil)
 
+    private let modeSwitch = NSSegmentedControl(labels: ["Always", "Timed"], trackingMode: .selectOne, target: nil, action: nil)
+    private let timedStack = NSStackView()
+    private let dayPicker = NSSegmentedControl(labels: ["M", "T", "W", "T", "F", "S", "S"], trackingMode: .selectAny, target: nil, action: nil)
+    private let fromPicker = NSDatePicker()
+    private let toPicker = NSDatePicker()
+    private let blockMode = NSSegmentedControl(labels: ["Block during", "Block outside"], trackingMode: .selectOne, target: nil, action: nil)
+    private var isTimed: Bool { modeSwitch.selectedSegment == 1 }
+    private var pickedDays: [String] { (0..<7).filter { dayPicker.isSelected(forSegment: $0) }.map { Model.dayKeys[$0] } }
+
     private let errorLabel = NSTextField(wrappingLabelWithString: "")
     private let noticeLabel = NSTextField(wrappingLabelWithString: "")
     private let footer = NSTextField(labelWithString: "Watching /etc/hosts")
@@ -168,6 +190,43 @@ final class PanelViewController: NSViewController, NSTextFieldDelegate {
         downStack.addArrangedSubview(downTitle)
         downStack.addArrangedSubview(downHint)
         root.addArrangedSubview(downStack)
+
+        // always / timed
+        modeSwitch.selectedSegment = 0
+        modeSwitch.segmentDistribution = .fillEqually
+        modeSwitch.target = self
+        modeSwitch.action = #selector(modeChanged)
+        root.addArrangedSubview(modeSwitch)
+
+        // timed controls (native controls, system spacing)
+        let dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+        for i in 0..<7 {
+            dayPicker.setToolTip(dayNames[i], forSegment: i)
+            dayPicker.setSelected(i < 5, forSegment: i)        // Mon-Fri
+        }
+        dayPicker.segmentDistribution = .fillEqually
+        for p in [fromPicker, toPicker] {
+            p.datePickerElements = .hourMinute
+            p.datePickerStyle = .textFieldAndStepper
+            p.font = NSFont.systemFont(ofSize: 12)
+        }
+        fromPicker.dateValue = Model.at(9)
+        toPicker.dateValue = Model.at(17)
+        let toLabel = NSTextField(labelWithString: "to")
+        toLabel.textColor = .secondaryLabelColor
+        toLabel.font = NSFont.systemFont(ofSize: 12)
+        let times = NSStackView(views: [fromPicker, toLabel, toPicker])
+        times.orientation = .horizontal
+        times.spacing = 6
+        blockMode.selectedSegment = 0
+        blockMode.segmentDistribution = .fillEqually
+        timedStack.orientation = .vertical
+        timedStack.alignment = .leading
+        timedStack.spacing = 8
+        timedStack.addArrangedSubview(dayPicker)
+        timedStack.addArrangedSubview(times)
+        timedStack.addArrangedSubview(blockMode)
+        root.addArrangedSubview(timedStack)
 
         // input
         inputField.placeholderString = ""
@@ -238,9 +297,11 @@ final class PanelViewController: NSViewController, NSTextFieldDelegate {
             root.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             container.widthAnchor.constraint(equalToConstant: 360),
         ])
-        for v in [hero, downStack, inputRow, confirmStack, errorLabel, noticeLabel, footer] as [NSView] {
+        for v in [hero, downStack, modeSwitch, timedStack, inputRow, confirmStack, errorLabel, noticeLabel, footer] as [NSView] {
             v.widthAnchor.constraint(equalTo: root.widthAnchor, constant: -28).isActive = true
         }
+        dayPicker.widthAnchor.constraint(equalTo: timedStack.widthAnchor).isActive = true
+        blockMode.widthAnchor.constraint(equalTo: timedStack.widthAnchor).isActive = true
         previewBox.widthAnchor.constraint(equalTo: confirmStack.widthAnchor).isActive = true
         view = container
         render()
@@ -292,6 +353,12 @@ final class PanelViewController: NSViewController, NSTextFieldDelegate {
             render()
             return
         }
+        if isTimed {
+            if pickedDays.isEmpty { errorLabel.stringValue = "Pick at least one day."; render(); return }
+            if Model.hhmm(fromPicker.dateValue) == Model.hhmm(toPicker.dateValue) {
+                errorLabel.stringValue = "Start and end are the same time."; render(); return
+            }
+        }
         pendingDomain = domain
         render()
         view.window?.makeFirstResponder(confirmButton)
@@ -308,13 +375,22 @@ final class PanelViewController: NSViewController, NSTextFieldDelegate {
         busy = true
         errorLabel.stringValue = ""
         render()
-        runCLI(["add", pendingDomain]) { [weak self] code, _, err in
+        let args = isTimed
+            ? ["schedule", pendingDomain, "--days", pickedDays.joined(separator: ","),
+               "--from", Model.hhmm(fromPicker.dateValue), "--to", Model.hhmm(toPicker.dateValue),
+               "--block", blockMode.selectedSegment == 0 ? "during" : "outside", "--yes"]
+            : ["add", pendingDomain]
+        let timed = isTimed
+        runCLI(args) { [weak self] code, out, err in
             guard let self = self else { return }
             self.busy = false
             if code == 0 {
                 self.pendingDomain = ""
                 self.inputField.stringValue = ""
-                self.noticeLabel.stringValue = "Blocked. Quit and reopen your browser - Chrome, Brave and Safari cache DNS internally and may ignore /etc/hosts until restarted."
+                let last = out.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "\n").last ?? ""
+                self.noticeLabel.stringValue = timed
+                    ? (last.isEmpty ? "Timed rule added." : last) + " This rule cannot be removed."
+                    : "Blocked. Quit and reopen your browser - Chrome, Brave and Safari cache DNS internally and may ignore /etc/hosts until restarted."
                 self.refresh()
             } else {
                 let msg = err.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -323,6 +399,19 @@ final class PanelViewController: NSViewController, NSTextFieldDelegate {
             self.render()
             self.view.window?.makeFirstResponder(self.inputField)
         }
+    }
+
+    @objc func modeChanged() {
+        errorLabel.stringValue = ""
+        render()
+    }
+
+    private var timedSummary: String {
+        let f = Model.hhmm(fromPicker.dateValue), t = Model.hhmm(toPicker.dateValue)
+        let days = pickedDays.count == 7 ? "every day" : pickedDays.map { $0.capitalized }.joined(separator: ", ")
+        return blockMode.selectedSegment == 0
+            ? "Block \(pendingDomain) \(days) \(f)-\(t)?"
+            : "Open \(pendingDomain) only \(days) \(f)-\(t)?"
     }
 
     func controlTextDidChange(_ obj: Notification) {
@@ -340,8 +429,10 @@ final class PanelViewController: NSViewController, NSTextFieldDelegate {
         blockButton.isEnabled = !busy
         confirmButton.isEnabled = !busy
         cancelButton.isEnabled = !busy
-        confirmButton.title = busy ? "Blocking…" : "Block permanently"
-        confirmQuestion.stringValue = "Block \(pendingDomain) permanently?"
+        modeSwitch.isHidden = !(daemonUp && pendingDomain.isEmpty)
+        timedStack.isHidden = !(daemonUp && pendingDomain.isEmpty && isTimed)
+        confirmButton.title = busy ? "Saving…" : (isTimed ? "Add timed rule" : "Block permanently")
+        confirmQuestion.stringValue = isTimed ? timedSummary : "Block \(pendingDomain) permanently?"
         previewBox.stringValue = "  " + Model.previewLines(pendingDomain, blockAddresses).joined(separator: "\n  ")
         errorLabel.isHidden = errorLabel.stringValue.isEmpty
         noticeLabel.isHidden = noticeLabel.stringValue.isEmpty
