@@ -48,3 +48,25 @@ python3 cli/hostblock schedule example.com --days mon --from 09:00 --to 17:00 --
 python3 cli/hostblock unschedule timed.example 2>/dev/null && fail "an unschedule verb exists"
 python3 cli/hostblock list | grep -q "timed.example" || fail "list does not show the timed rule"
 echo "PASS: schedule CLI"
+
+echo "2026-11-30T09:00" > "$ROOT/now"; sleep 1.5         # tick is 1 s in test mode
+grep -q $'127.0.0.1\ttimed.example' "$HOSTS" || fail "during rule did not block at 09:00"
+python3 cli/hostblock blocked --json | grep -q '"timed.example": "2026-11-30T17:00"' \
+  || fail "blocked --json does not say it opens at 17:00"
+
+sed -i '' '/timed.example/d' "$HOSTS"; sleep 0.6          # tamper while the rule blocks
+grep -q $'127.0.0.1\ttimed.example' "$HOSTS" || fail "hand edit of a timed line was not reverted"
+
+python3 cli/hostblock schedule outside.example --days mon-fri --from 09:00 --to 17:00 --block outside --yes >/dev/null
+! grep -q $'127.0.0.1\toutside.example' "$HOSTS" || fail "outside rule blocked inside the window"
+
+echo "2026-11-30T17:00" > "$ROOT/now"; sleep 1.5
+! grep -q $'127.0.0.1\ttimed.example' "$HOSTS" || fail "during rule still blocked at 17:00"
+grep -q $'127.0.0.1\toutside.example' "$HOSTS" || fail "outside rule did not block at 17:00"
+grep -q $'127.0.0.1\tlocalhost' "$HOSTS" || fail "tick lost lines outside the fence"
+tail -1 "$ROOT/var/audit.log" | grep -q $'\tschedule\t' || fail "the tick was not audited as a schedule change"
+
+python3 cli/hostblock schedule night.example --days mon --from 22:00 --to 07:00 --block during --yes >/dev/null
+echo "2026-12-01T06:59" > "$ROOT/now"; sleep 1.5          # Tuesday morning
+grep -q $'127.0.0.1\tnight.example' "$HOSTS" || fail "overnight rule did not block Tuesday 06:59"
+echo "PASS: timed rules follow the clock, tamper revert, overnight"
