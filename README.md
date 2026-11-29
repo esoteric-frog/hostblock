@@ -113,15 +113,41 @@ hostblock status
 
 Requires membership in the `admin` group (the control socket is `0660 root:admin`).
 
+### Timed rules
+
+A timed rule blocks a site only at set times. Pick the days, one window, and
+whether the site is blocked during the window or outside it.
+
+```sh
+# no reddit at work
+hostblock schedule reddit.com --days mon-fri --from 09:00 --to 17:00 --block during
+# youtube only on weekend evenings
+hostblock schedule youtube.com --days sat,sun --from 18:00 --to 22:00 --block outside
+# a window can cross midnight (Monday 22:00 to Tuesday 07:00)
+hostblock schedule news.example --days mon --from 22:00 --to 07:00 --block during
+hostblock blocked                   # what is blocked right now, and until when
+```
+
+- A timed rule is permanent. There is no command to remove it or give it more
+  open time. Need another window? Add a second rule.
+- When several rules cover one site, the site is blocked if any rule says so.
+- A site with a full block ignores timed rules.
+- In the menu bar, pick **Timed**, then the days, the times and the mode.
+- Rules use the Mac's clock. Changing the clock or the time zone opens a timed
+  site. That needs the admin password.
+
 ## Test
 
 ```sh
+python3 -m unittest discover -s tests -v
 ./test.sh
 ```
 
-Runs the real daemon and CLI in a sandbox (`HOSTBLOCK_TEST_ROOT`): no root, no
-change to the real `/etc/hosts`. It checks add, refusal of IP addresses, that no
-remove verb exists, and that an edit and a delete are both reverted.
+The unit checks cover the timed-rule logic. `test.sh` runs the real daemon and
+CLI in a sandbox (`HOSTBLOCK_TEST_ROOT`): no root, no change to the real
+`/etc/hosts`. It checks add, refusal of IP addresses, that no remove verb
+exists, that an edit and a delete are both reverted, and that timed rules
+follow a test clock.
 
 ## Limitations
 
