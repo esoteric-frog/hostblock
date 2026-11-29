@@ -1,4 +1,5 @@
 import { HOST, STARTER, isBlockedUrl, newTileId, opensAtText, validateLayout } from "./lib.js";
+import { applyGlass } from "./glass.js";
 
 // Refuse to run inside a frame: any website can embed a web-accessible page,
 // and a hidden frame could trick clicks on Remove or an app tile.
@@ -13,6 +14,7 @@ let layout = STARTER;
 let names = [];
 let editing = false;
 let icons = {};      // app name -> data URL, cached in storage
+let unglass = [];    // undo functions for the tiles' liquid glass
 
 function say(text) { $("message").textContent = text; }
 
@@ -195,6 +197,8 @@ function render() {
     grid.append(empty);
   }
   document.body.classList.toggle("editing", editing);
+  for (const u of unglass) u();
+  unglass = [...grid.querySelectorAll(".tile")].map((el) => applyGlass(el));
   loadIcons();
   $("edit-toggle").textContent = editing ? "Done" : "Edit";
   $("edit-toggle").setAttribute("aria-pressed", String(editing));
@@ -269,6 +273,7 @@ async function start() {
   $("export").addEventListener("click", exportLayout);
   $("import").addEventListener("change", importLayout);
   render();
+  applyGlass(document.querySelector(".intro"));
   setTimeout(() => document.body.classList.add("settled"), 700);
 }
 
