@@ -1,0 +1,76 @@
+// Pure logic shared by the service worker, the page and the tests.
+export const RULE_BASE = 1000;
+const HOST_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+const APP_RE = /^[A-Za-z0-9 ._-]{1,60}$/;
+const MAX_TILES = 60, MAX_TITLE = 60, MAX_NOTE = 500;
+
+/** hostblock's `blocked` answer -> DNR rules, or null when the answer is bad. */
+export function rulesFromBlocked(resp, pageUrl) {
+  if (!resp || resp.ok !== true || !Array.isArray(resp.names)) return null;
+  const names = [...new Set(resp.names.filter((n) => typeof n === "string" && HOST_RE.test(n)))].sort();
+  return names.map((name, i) => ({
+    id: RULE_BASE + i,
+    priority: 1,
+    action: { type: "redirect", redirect: { url: `${pageUrl}?from=${encodeURIComponent(name)}` } },
+    condition: { requestDomains: [name], resourceTypes: ["main_frame"] },
+  }));
+}
+
+/** Same matching as requestDomains: the name itself or any subdomain. */
+export function isBlockedUrl(url, names) {
+  let host;
+  try { host = new URL(url).hostname.toLowerCase(); } catch { return false; }
+  return names.some((n) => host === n || host.endsWith("." + n));
+}
+
+function cleanTile(t, names, seen) {
+  if (!t || typeof t !== "object") return "a tile is not an object";
+  const { id, kind, title } = t;
+  if (typeof id !== "string" || !id || id.length > 40 || seen.has(id)) return "a tile has a missing or repeated id";
+  seen.add(id);
+  if (typeof title !== "string" || title.length > MAX_TITLE) return `a title is longer than ${MAX_TITLE} characters`;
+  if (kind === "site") {
+    let u;
+    try { u = new URL(t.url); } catch { return `"${title}" has no valid web address`; }
+    if (u.protocol !== "https:" && u.protocol !== "http:") return `"${title}" is not a web address`;
+    if (isBlockedUrl(u.href, names)) return `"${title}" is a blocked site`;
+    return { id, kind, title, url: u.href };
+  }
+  if (kind === "app") {
+    if (typeof t.app !== "string" || !APP_RE.test(t.app) || t.app.startsWith(".")) return `"${title}" has an app name that is not allowed`;
+    return { id, kind, title, app: t.app };
+  }
+  if (kind === "note") {
+    if (typeof t.text !== "string" || t.text.length > MAX_NOTE) return `a note is longer than ${MAX_NOTE} characters`;
+    return { id, kind, title, text: t.text };
+  }
+  return "a tile has an unknown kind";
+}
+
+/** Checks a whole layout. One bad tile refuses the whole file. */
+export function validateLayout(obj, names) {
+  if (!obj || typeof obj !== "object" || Array.isArray(obj) || obj.version !== 1 || !Array.isArray(obj.tiles)) {
+    return { ok: false, error: "This is not a hostblock layout file." };
+  }
+  if (obj.tiles.length > MAX_TILES) return { ok: false, error: `A layout holds at most ${MAX_TILES} tiles.` };
+  const seen = new Set(), tiles = [];
+  for (const t of obj.tiles) {
+    const c = cleanTile(t, names, seen);
+    if (typeof c === "string") return { ok: false, error: c.charAt(0).toUpperCase() + c.slice(1) + "." };
+    tiles.push(c);
+  }
+  return { ok: true, layout: { version: 1, tiles } };
+}
+
+export function newTileId() {
+  return Math.random().toString(36).slice(2, 10);
+}
+
+export const STARTER = {
+  version: 1,
+  tiles: [
+    { id: "s1", kind: "note", title: "Why this is blocked", text: "Write here what you want instead." },
+    { id: "s2", kind: "site", title: "Wikipedia", url: "https://en.wikipedia.org/" },
+    { id: "s3", kind: "app", title: "Notes", app: "Notes" },
+  ],
+};

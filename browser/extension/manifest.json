@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "hostblock realign",
+  "version": "0.1.0",
+  "description": "Shows your realignment page when you go to a site that hostblock blocks.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4W4fbNRRYTE/J1iV/FJdZzC37RIIGorxNoPzZ2ExCn9TzOZvvau/t06PPl6SYuivDLB2JDANkn62l5XJjBlSzdiMq3c8kWWPgSdIeJB9XXnESGiPnk3x1h+XICu97k51jCBfYFtnKsbnhmLxZyB8jSz/NBmOW76W3BiaQ7cNuOpSM6MsvOCM/UevhF+HRkAZL6Fs5RuyZDa/8JkuqZlVVa3IR8LpoU2EgdTMLBkFEbkabzE315lfz6cAJOnG37OXuy8WfD5l4qYqM+H2kOwRCOAEUuKVp81T3EvD5mQRSTVWL0M6CTSkybgxaN6vxEtvS1CXOQMN64qt5vgnbdnnlQIDAQAB",
+  "permissions": [
+    "declarativeNetRequest",
+    "nativeMessaging",
+    "storage",
+    "alarms"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "realign.html"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}
