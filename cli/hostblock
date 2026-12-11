@@ -6,6 +6,7 @@ subcommand: the daemon does not implement one.
 """
 
 import argparse
+import errno
 import json
 import os
 import socket
@@ -28,7 +29,11 @@ def request(payload):
             sock.settimeout(10.0)
             sock.connect(SOCKET_PATH)
             sock.sendall((json.dumps(payload) + "\n").encode("utf-8"))
-            sock.shutdown(socket.SHUT_WR)
+            try:
+                sock.shutdown(socket.SHUT_WR)
+            except OSError as exc:
+                if exc.errno != errno.ENOTCONN:
+                    raise
             chunks = []
             while True:
                 chunk = sock.recv(65536)
