@@ -47,6 +47,7 @@ else:
 HOSTS = os.path.join(ETC, "hosts")
 STATE_FILE = os.path.join(STATE_DIR, "blocklist.json")
 AUDIT_LOG = os.path.join(STATE_DIR, "audit.log")
+AUTO_FILE = os.path.join(STATE_DIR, "autoblock.txt")
 SOCKET_PATH = os.path.join(RUN_DIR, "sock")
 SOCKET_GROUP = "admin"          # macOS: "admin" is the administrators group
 LAUNCHD_LABEL = "io.github.esoteric-frog.hostblockd"
@@ -73,6 +74,14 @@ DEFAULT_PREAMBLE = [
 ]
 
 LABEL_RE = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)$")
+MAX_AUTO = 150000
+PROTECTED = (
+    "apple.com", "icloud.com", "google.com", "googleapis.com", "gstatic.com",
+    "youtube.com", "github.com", "githubusercontent.com", "microsoft.com",
+    "live.com", "office.com", "amazon.com", "amazonaws.com", "cloudflare.com",
+    "wikipedia.org", "mozilla.org", "paypal.com", "stripe.com", "anthropic.com",
+    "claude.ai", "openai.com", "gov", "mil", "edu",
+)
 
 
 def log(msg):
@@ -228,6 +237,50 @@ def expand(domain):
     return [domain, "www." + domain]
 
 
+def is_protected(name):
+    """True for a name the automatic list may never block."""
+    return any(name == p or name.endswith("." + p) for p in PROTECTED)
+
+
+def _plain_name(s):
+    labels = s.split(".")
+    return len(s) <= 253 and len(labels) >= 2 and all(LABEL_RE.match(x) for x in labels)
+
+
+def load_auto():
+    """Domains of the automatic list, in file order. No file means no list."""
+    try:
+        with open(AUTO_FILE, "r", encoding="ascii") as fh:
+            lines = fh.read().split("\n")
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError) as exc:
+        log(f"FATAL: cannot read {AUTO_FILE}: {exc}")
+        sys.exit(1)
+    domains = [line for line in lines if line]
+    for line in domains:
+        if not _plain_name(line):
+            log(f"FATAL: {AUTO_FILE}: bad line {line!r}")
+            sys.exit(1)
+    return domains
+
+
+def save_auto(domains):
+    os.makedirs(STATE_DIR, mode=0o755, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=STATE_DIR, prefix=".autoblock-")
+    try:
+        with os.fdopen(fd, "w", encoding="ascii") as fh:
+            fh.write("\n".join(domains) + "\n")
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, AUTO_FILE)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
 # --------------------------------------------------------------------------
 # timed rules
 # --------------------------------------------------------------------------
@@ -361,15 +414,16 @@ def blocked_groups(state, now):
     return groups
 
 
-def render_section(state, now):
+def render_section(state, now, auto_lines=(), auto_names=frozenset()):
     lines = [BEGIN]
     seen = set()
     for names in blocked_groups(state, now):
-        fresh = [n for n in names if n not in seen]
+        fresh = [n for n in names if n not in seen and n not in auto_names]
         seen.update(fresh)
         for addr in state["blockAddresses"]:
             for name in fresh:
                 lines.append(f"{addr}\t{name}")
+    lines.extend(auto_lines)
     lines.append(END)
     return lines
 
@@ -431,10 +485,22 @@ def write_hosts(lines):
 class Blocker:
     def __init__(self):
         self.state = load_state()
+        self.auto = load_auto()
+        self.auto_names = set()
+        self.auto_lines = []
+        self._index_auto(self.auto)
         self.last_revert = None
         self.in_sync = True
         self.resolver_active = False
         self.refresh_resolver_probe()
+
+    def _index_auto(self, domains):
+        for domain in domains:
+            names = [n for n in expand(domain) if n not in self.auto_names]
+            self.auto_names.update(names)
+            for addr in self.state["blockAddresses"]:
+                for name in names:
+                    self.auto_lines.append(f"{addr}\t{name}")
 
     def reconcile(self, reason="watch"):
         """The single write path. Idempotent: a matching section writes nothing,
@@ -459,7 +525,7 @@ class Blocker:
             after = saved.get("after") or []
             managed = None
 
-        expected = render_section(self.state, now_local())
+        expected = render_section(self.state, now_local(), self.auto_lines, self.auto_names)
 
         if managed == expected:
             self.in_sync = True
@@ -520,7 +586,7 @@ class Blocker:
 
     def add(self, raw_domains, uid):
         added, already, rejected = [], [], []
-        known = {n for e in self.state["entries"] for n in e.get("names", [])}
+        known = {n for e in self.state["entries"] for n in e.get("names", [])} | self.auto_names
 
         for raw in raw_domains:
             domain, reason = normalize(raw)
@@ -549,11 +615,53 @@ class Blocker:
 
         return {"ok": True, "added": added, "already": already, "rejected": rejected}
 
+    def autoblock(self, uid):
+        on = self.state.get("autoblock")
+        if on:
+            return {"ok": True, "enabled": on.get("enabled"), "already": True}
+        self.state["autoblock"] = {"enabled": now_iso(), "byUid": uid}
+        save_state(self.state)
+        audit("autoblock-on", f"uid={uid}")
+        log(f"automatic list turned on (uid {uid})")
+        return {"ok": True, "enabled": self.state["autoblock"]["enabled"], "already": False}
+
+    def autoadd(self, raw_domains, uid):
+        if not self.state.get("autoblock"):
+            return {"ok": False, "error": "the automatic list is off"}
+        fresh, batch_names = [], set()
+        already = rejected = 0
+        room = MAX_AUTO - len(self.auto)
+        for raw in raw_domains:
+            domain, reason = normalize(raw)
+            if reason or is_protected(domain):
+                rejected += 1
+                continue
+            names = [n for n in expand(domain)
+                     if n not in self.auto_names and n not in batch_names]
+            if not names:
+                already += 1
+                continue
+            if len(fresh) >= room:
+                rejected += 1
+                continue
+            batch_names.update(names)
+            fresh.append(domain)
+        if fresh:
+            fresh.sort()
+            save_auto(self.auto + fresh)
+            self.auto.extend(fresh)
+            self._index_auto(fresh)
+            self.reconcile(reason="autoadd")
+            audit("autoadd", f"uid={uid} {len(fresh)} domains from the automatic list")
+            log(f"automatic list: {len(fresh)} new domains (uid {uid})")
+        return {"ok": True, "added": len(fresh), "already": already,
+                "rejected": rejected, "total": len(self.auto)}
+
     def schedule(self, raw, uid, check=False):
         rule, reason = validate_rule(raw)
         if reason:
             return {"ok": False, "error": reason}
-        permanent = {n for e in self.state["entries"] for n in e.get("names", [])}
+        permanent = {n for e in self.state["entries"] for n in e.get("names", [])} | self.auto_names
         if set(rule["names"]) <= permanent:
             return {"ok": True, "rule": rule, "already": "permanently blocked"}
         keys = ("domain", "days", "from", "to", "block")
@@ -594,7 +702,8 @@ class Blocker:
             nxt = first_change([r], now)
             rows.append(dict(r, blockedNow=blocked_now(r, now),
                              nextChange=nxt.isoformat(timespec="minutes") if nxt else None))
-        return {"ok": True, "entries": self.state["entries"], "schedules": rows}
+        return {"ok": True, "entries": self.state["entries"], "schedules": rows,
+                "autoDomains": len(self.auto)}
 
     def status(self):
         return {
@@ -602,6 +711,8 @@ class Blocker:
             "count": len(self.state["entries"]),
             "names": sum(len(e.get("names", [])) for e in self.state["entries"]),
             "schedules": len(self.state["schedules"]),
+            "autoblock": bool(self.state.get("autoblock")),
+            "autoDomains": len(self.auto),
             "hostsInSync": self.in_sync,
             "lastRevert": self.last_revert,
             "blockAddresses": self.state["blockAddresses"],
