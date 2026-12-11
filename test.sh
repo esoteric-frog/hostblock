@@ -75,3 +75,35 @@ python3 cli/hostblock schedule night.example --days mon --from 22:00 --to 07:00 
 echo "2026-12-01T06:59" > "$ROOT/now"; sleep 1.5          # Tuesday morning
 grep -q $'127.0.0.1\tnight.example' "$HOSTS" || fail "overnight rule did not block Tuesday 06:59"
 echo "PASS: timed rules follow the clock, tamper revert, overnight"
+
+# --- automatic list (the list is the local file $ROOT/list.txt) ---
+LIST="$ROOT/list.txt"
+export HOSTBLOCK_LIST_FILE="$LIST"
+printf '# a comment\n0.0.0.0 0.0.0.0\n0.0.0.0 auto-one.example\n0.0.0.0 www.auto-two.example\n0.0.0.0 github.com\n' > "$LIST"
+
+python3 cli/hostblock sync-list | grep -q "is off" || fail "sync-list did not say the list is off"
+! grep -q "auto-one.example" "$HOSTS" || fail "list names were written while the list was off"
+
+python3 cli/hostblock autoblock --yes >/dev/null || fail "autoblock refused"
+grep -q $'127.0.0.1\twww.auto-one.example' "$HOSTS" || fail "autoblock did not write www.auto-one.example"
+grep -q $'::1\tauto-two.example' "$HOSTS" || fail "the bare name of a www list row was not blocked"
+! grep -q $'\tgithub.com' "$HOSTS" || fail "a protected name was blocked"
+grep -q $'127.0.0.1\tlocalhost' "$HOSTS" || fail "the list lost lines outside the fence"
+grep -q $'127.0.0.1\texample.com' "$HOSTS" || fail "the list lost a hand-made block"
+
+printf '0.0.0.0 auto-three.example\n' >> "$LIST"
+python3 cli/hostblock sync-list | grep -q " 1 new, " || fail "second sync did not add only the new name"
+python3 cli/hostblock status --json | grep -q '"autoDomains": 3' || fail "status does not count 3 list sites"
+
+sed -i '' '/auto-one.example/d' "$HOSTS"; sleep 0.6
+grep -q $'127.0.0.1\tauto-one.example' "$HOSTS" || fail "hand edit of a list line was not reverted"
+
+python3 cli/hostblock blocked --json | grep -q '"example.com"' || fail "blocked --json lost the hand-made block"
+! python3 cli/hostblock blocked --json | grep -q "auto-one" || fail "blocked --json shows list names"
+python3 cli/hostblock list | grep -q "3 sites from the automatic list" || fail "list does not count the list sites"
+
+: > "$LIST"
+python3 cli/hostblock sync-list 2>/dev/null && fail "an empty list was accepted"
+grep -q $'127.0.0.1\tauto-three.example' "$HOSTS" || fail "an empty list removed a block"
+python3 cli/hostblock autoblock-off 2>/dev/null && fail "an off verb exists"
+echo "PASS: automatic list on, sync, protected names, revert, no off verb"

@@ -900,6 +900,13 @@ def serve_one(conn, blocker):
             resp = blocker.add(domains[:256], uid)
         elif cmd == "schedule":
             resp = blocker.schedule(req.get("rule"), uid, check=bool(req.get("check")))
+        elif cmd == "autoblock":
+            resp = blocker.autoblock(uid)
+        elif cmd == "autoadd":
+            domains = req.get("domains") or []
+            if not isinstance(domains, list):
+                raise ValueError("domains must be a list")
+            resp = blocker.autoadd(domains, uid)
         elif cmd == "blocked":
             resp = blocker.blocked()
         elif cmd == "list":

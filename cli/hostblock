@@ -10,11 +10,16 @@ import json
 import os
 import socket
 import sys
+import time
 
 _TEST_ROOT = os.environ.get("HOSTBLOCK_TEST_ROOT") or ""
 SOCKET_PATH = (os.path.join(_TEST_ROOT, "run", "sock") if _TEST_ROOT
                else "/var/run/hostblock/sock")
 LAUNCHD_LABEL = "io.github.esoteric-frog.hostblockd"
+LIST_URL = "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/porn-only/hosts"
+LIST_MAX_BYTES = 20 * 1024 * 1024
+LIST_MIN_NAMES = 1 if _TEST_ROOT else 1000
+CHUNK_BYTES = 900 * 1000
 
 
 def request(payload):
@@ -55,6 +60,47 @@ def request(payload):
 def die(msg, code=1):
     print("hostblock: " + msg, file=sys.stderr)
     sys.exit(code)
+
+
+def parse_list(text):
+    """Names from a hosts-format list (`0.0.0.0 name` rows). Sorted, no repeats."""
+    names = set()
+    for line in text.splitlines():
+        parts = line.split("#", 1)[0].split()
+        if len(parts) == 2 and parts[0] in ("0.0.0.0", "127.0.0.1") and len(parts[1]) <= 253:
+            names.add(parts[1].lower())
+    return sorted(names)
+
+
+def chunks(names, limit=CHUNK_BYTES):
+    """Split names into lists whose JSON form stays below the daemon's 1 MB request limit."""
+    batch, size = [], 0
+    for name in names:
+        cost = len(name) + 4
+        if batch and size + cost > limit:
+            yield batch
+            batch, size = [], 0
+        batch.append(name)
+        size += cost
+    if batch:
+        yield batch
+
+
+def fetch_list():
+    path = os.environ.get("HOSTBLOCK_LIST_FILE") if _TEST_ROOT else None
+    if path:
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    import http.client
+    import urllib.request
+    try:
+        with urllib.request.urlopen(LIST_URL, timeout=60) as resp:
+            data = resp.read(LIST_MAX_BYTES + 1)
+    except (OSError, ValueError, http.client.HTTPException) as exc:
+        die("cannot download the list: %s" % exc)
+    if len(data) > LIST_MAX_BYTES:
+        die("the list is larger than 20 MB; refused")
+    return data.decode("utf-8", errors="replace")
 
 
 def cmd_add(args):
@@ -132,10 +178,11 @@ def cmd_list(args):
         die(resp.get("error", "unknown error"))
     entries = resp.get("entries", [])
     rules = resp.get("schedules", [])
+    auto = resp.get("autoDomains", 0)
     if args.json:
-        print(json.dumps({"entries": entries, "schedules": rules}, indent=2))
+        print(json.dumps({"entries": entries, "schedules": rules, "autoDomains": auto}, indent=2))
         return
-    if not entries and not rules:
+    if not entries and not rules and not auto:
         print("nothing blocked yet")
         return
     if entries:
@@ -150,6 +197,50 @@ def cmd_list(args):
             state = "open now, blocks %s" % _clock(r.get("nextChange"))
         print("%s  (%s)" % (describe(r), state))
     print("\n%d blocked, %d timed rules" % (len(entries), len(rules)))
+    if auto:
+        print("%d sites from the automatic list (not shown)" % auto)
+
+
+def cmd_sync(args):
+    status = request({"cmd": "status"})
+    if not status.get("autoblock"):
+        print("automatic list is off; turn it on with: hostblock autoblock")
+        return
+    names = parse_list(fetch_list())
+    if len(names) < LIST_MIN_NAMES:
+        die("the list looks wrong (%d names); nothing sent" % len(names))
+    added = already = rejected = total = 0
+    for batch in chunks(names):
+        resp = request({"cmd": "autoadd", "domains": batch})
+        if not resp.get("ok"):
+            die(resp.get("error", "unknown error"))
+        added += resp["added"]
+        already += resp["already"]
+        rejected += resp["rejected"]
+        total = resp["total"]
+    print("%s automatic list: %d new, %d already blocked, %d refused, %d total"
+          % (time.strftime("%Y-%m-%d %H:%M"), added, already, rejected, total))
+
+
+def cmd_autoblock(args):
+    status = request({"cmd": "status"})
+    if status.get("autoblock"):
+        print("automatic list is already on (%s sites)" % status.get("autoDomains"))
+    else:
+        print("This turns on the automatic adult-site list.")
+        print("About 77,000 site names are blocked now. New ones from the list are added each day.")
+        print("Source: StevenBlack/hosts, porn extension.")
+        print("This is permanent. The list cannot be turned off, and no site on it can be unblocked.")
+        if not args.yes:
+            if not sys.stdin.isatty():
+                die("not a terminal: pass --yes to confirm", 2)
+            if input("Type yes to turn it on: ").strip().lower() != "yes":
+                die("not turned on")
+        resp = request({"cmd": "autoblock"})
+        if not resp.get("ok"):
+            die(resp.get("error", "unknown error"), 2)
+        print("on.")
+    cmd_sync(args)
 
 
 def cmd_status(args):
@@ -159,6 +250,8 @@ def cmd_status(args):
         return
     print("domains blocked : %s" % resp.get("count"))
     print("hosts entries   : %s" % resp.get("names"))
+    print("automatic list  : %s" % ("on, %s sites" % resp.get("autoDomains")
+                                    if resp.get("autoblock") else "off"))
     print("/etc/hosts      : %s" % ("in sync" if resp.get("hostsInSync") else "OUT OF SYNC"))
     print("last revert     : %s" % (resp.get("lastRevert") or "never"))
     print("block addresses : %s" % ", ".join(resp.get("blockAddresses", [])))
@@ -185,6 +278,13 @@ def main():
     p_sched.add_argument("--block", required=True, choices=["during", "outside"])
     p_sched.add_argument("--yes", action="store_true", help="skip the confirm question")
     p_sched.set_defaults(func=cmd_schedule)
+
+    p_auto = sub.add_parser("autoblock", help="turn on the automatic adult-site list (permanent)")
+    p_auto.add_argument("--yes", action="store_true", help="skip the confirm question")
+    p_auto.set_defaults(func=cmd_autoblock)
+
+    p_sync = sub.add_parser("sync-list", help="add new sites from the automatic list (the daily job runs this)")
+    p_sync.set_defaults(func=cmd_sync)
 
     p_blocked = sub.add_parser("blocked", help="show what is blocked right now")
     p_blocked.add_argument("--json", action="store_true")
