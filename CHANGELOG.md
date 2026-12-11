@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `hostblock autoblock`, a permanent automatic adult-site list (StevenBlack/hosts porn extension) with a daily update job. Off until turned on.
 - Timed rules: `hostblock schedule DOMAIN --days mon-fri --from 09:00 --to 17:00 --block during|outside`.
   A rule is permanent: there is no command to remove or loosen it. A site is blocked when any rule says so.
 - `hostblock blocked [--json]`: what is blocked right now, and until when.

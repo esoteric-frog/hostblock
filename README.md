@@ -70,6 +70,22 @@ strongest step you can take.
    blocklist. `hostblock list` in a terminal is the only place it is shown.
 4. **Confirm before every add**, with the exact lines previewed.
 
+## Automatic adult-site list
+
+One command blocks a large public list of adult sites, and keeps adding the new ones:
+
+```
+hostblock autoblock
+```
+
+- The list is the porn extension of [StevenBlack/hosts](https://github.com/StevenBlack/hosts) (MIT license), about 77,000 site names.
+- A daily job downloads the list and adds the new sites. It never removes one.
+- It is permanent, like every block here. You cannot turn the list off, and you cannot unblock a site on it. Read the list source first if you are not sure.
+- The job runs as the user `nobody`. The root daemon checks every name, and refuses names under a short protected set (Apple, GitHub, Google, `.gov` and others), so a bad list cannot block them.
+- The menu bar does not show the list or a count. `hostblock status` shows the count.
+- With the list on, the hosts file holds about 257,000 lines, a tamper revert still takes well under one second, and the daemon uses about 110 MB of memory.
+- The list is off until you run the command.
+
 ## How it works
 
 <p align="center">
