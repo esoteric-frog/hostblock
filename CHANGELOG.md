@@ -6,18 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-17
+
 ### Added
 
-- `hostblock autoblock`, a permanent automatic adult-site list (StevenBlack/hosts porn extension) with a daily update job. Off until turned on.
-- Timed rules: `hostblock schedule DOMAIN --days mon-fri --from 09:00 --to 17:00 --block during|outside`.
-  A rule is permanent: there is no command to remove or loosen it. A site is blocked when any rule says so.
-- `hostblock blocked [--json]`: what is blocked right now, and until when.
-- Menu bar: an "Always / Timed" switch to add a timed rule.
-- Realignment page: a Helium extension shows your own page of sites, apps and notes in place of a blocked site.
+- `hostblock autoblock`: permanent automatic adult-site list ([StevenBlack/hosts](https://github.com/StevenBlack/hosts) porn extension, ~77,000 site names) with a daily `nobody` update job (`hostblock sync-list`) and a protected domain set. Off until turned on.
+- Timed rules: `hostblock schedule DOMAIN --days mon-fri --from 09:00 --to 17:00 --block during|outside`. Rules are stricter-only and permanent: there is no command to remove or loosen a rule.
+- `hostblock blocked [--json]`: reports what is blocked right now and when each timed block opens.
+- Menu bar app: **Always / Timed** mode switch with weekday picker, start/end times, and `Block during` / `Block outside` toggle.
+- Realignment page (`browser/`): Helium and Chrome-compatible extension plus native helper that replaces blocked-site error pages with a customizable frosted-glass dashboard of website, Mac app, and note tiles.
+- `tests/speed_gate.sh`: measures macOS resolver latency with 260,000 `/etc/hosts` entries before turning on `autoblock`.
 
 ### Changed
 
-- `hostblock list --json` now prints `{"entries": [...], "schedules": [...]}`.
+- `hostblock list --json` now outputs `{"entries": [...], "schedules": [...], "autoDomains": N}`.
+- `hostblockd` holds a lock file so two daemon instances cannot run at once.
 
 ## [0.1.0] - 2026-10-28
 
@@ -32,5 +35,6 @@ All notable changes to this project are documented here. The format follows
 - `test.sh`: sandboxed end-to-end test via `HOSTBLOCK_TEST_ROOT`, no root needed.
 - `build.sh`, `install.sh`, `install-root.sh` and launchd plists.
 
-[Unreleased]: https://github.com/esoteric-frog/hostblock/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/esoteric-frog/hostblock/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/esoteric-frog/hostblock/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/esoteric-frog/hostblock/releases/tag/v0.1.0

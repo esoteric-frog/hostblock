@@ -1,239 +1,207 @@
 <p align="center">
-  <img src="./assets/readme/icon.svg" width="96" alt="hostblock icon: a white shield on a dark rounded square">
+  <img src="./assets/readme/icon.svg" width="88" alt="hostblock icon: a white shield on a dark rounded square">
 </p>
 
 <h1 align="center">hostblock</h1>
 
 <p align="center">
-  An append-only website blocker for macOS: once a site is in, it stays in.
+  <b>An append-only website blocker for macOS: once a site is in, it stays in.</b><br>
+  A root daemon owns a fenced section of <code>/etc/hosts</code>, reverts edits in ~150 ms, and has no remove command.
 </p>
 
 <p align="center">
-  <a href="https://github.com/esoteric-frog/hostblock/actions/workflows/ci.yml"><img src="https://github.com/esoteric-frog/hostblock/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
-  <img src="https://img.shields.io/badge/platform-macOS-lightgrey?logo=apple" alt="Platform: macOS">
-  <img src="https://img.shields.io/badge/language-Python%20%2B%20Swift-3776AB?logo=python&amp;logoColor=white" alt="Language: Python and Swift">
-  <a href="https://github.com/esoteric-frog/hostblock/releases"><img src="https://img.shields.io/github/v/release/esoteric-frog/hostblock?include_prereleases" alt="Latest release"></a>
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT"></a>
+  <a href="https://github.com/esoteric-frog/hostblock/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/esoteric-frog/hostblock/ci.yml?branch=main&style=flat-square&label=tests&color=238636" alt="CI tests"></a>
+  <img src="https://img.shields.io/badge/macOS-11%2B-1F252F?style=flat-square&logo=apple&logoColor=white" alt="Platform: macOS 11 or later">
+  <img src="https://img.shields.io/badge/Python%203%20%2B%20Swift-stdlib%20only-3776AB?style=flat-square&logo=python&logoColor=white" alt="Language: Python 3 stdlib and Swift">
+  <a href="https://github.com/esoteric-frog/hostblock/releases/latest"><img src="https://img.shields.io/github/v/release/esoteric-frog/hostblock?style=flat-square&color=0A84FF&label=release" alt="Latest release"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-5A7D86?style=flat-square" alt="License: MIT"></a>
 </p>
 
 <p align="center">
-  <img src="./assets/readme/hero.gif" width="100%" alt="Demo: click the shield in the menu bar, type example.com, review the four /etc/hosts lines (127.0.0.1 and ::1 for example.com and www.example.com), press Block permanently, and the panel says Blocked.">
+  <img src="./assets/readme/hero.png" width="100%" alt="Live screenshot of hostblock on macOS showing the menu bar shield popover previewing four /etc/hosts lines for example.com, the Timed rule mode for weekday hours, and the frosted-glass Realignment page replacing a blocked reddit.com tab.">
 </p>
 
-Click the shield, type a site, confirm, and it is routed to `127.0.0.1` and `::1`
-in `/etc/hosts` for good. A root daemon owns that section of the file, puts it back
-within about 150 ms if anything edits it, and has no command to remove a site.
+---
+
+## Quick start
+
+Requires macOS with Xcode Command Line Tools (`xcode-select --install`).
+
+```sh
+git clone https://github.com/esoteric-frog/hostblock.git
+cd hostblock
+./build.sh && ./install.sh
+hostblock add example.com
+```
+
+Click the shield in the menu bar, type a site, review the exact `127.0.0.1` and `::1` lines, and confirm. The root daemon writes the block into `/etc/hosts`, flushes the macOS DNS cache, watches `/private/etc` with `kqueue`, and puts the fence back within ~150 ms if anything edits, replaces, truncates, or deletes the file.
+
+---
+
+## Major features
+
+### 1. Permanent menu bar shield (no list, no undo)
+
+Click the monochrome shield in your menu bar to block a distraction in seconds without ever seeing your blocklist.
+
+<p align="center">
+  <img src="./assets/readme/menubar-confirm.png" width="360" alt="Real screenshot of the hostblock menu bar popover asking Block example.com permanently? and previewing the four 127.0.0.1 and ::1 lines for example.com and www.example.com.">
+</p>
+
+- **Exact diff preview:** Every block shows the exact four `/etc/hosts` lines (`127.0.0.1` and `::1` for both apex and `www.`) and requires confirmation before writing.
+- **Zero visual triggers:** No badge, no site count, a generic tooltip, and no list view. The menu bar binary never queries the blocklist, so the UI itself never reminds you of blocked sites.
+- **Append-only protocol:** `hostblockd` has no `remove`, `disable`, or `pause` verb on its Unix socket.
+
+### 2. Stricter-only timed rules
+
+Keep a site open only during set hours (or blocked only during work hours) without weakening the commitment promise.
+
+<p align="center">
+  <img src="./assets/readme/menubar-timed.png" width="360" alt="Real screenshot of the hostblock menu bar popover in Timed mode with Monday through Friday selected, 9:00 AM to 5:00 PM hours, Block during toggle, and reddit.com entered.">
+</p>
+
+```sh
+# Block reddit during weekday work hours
+hostblock schedule reddit.com --days mon-fri --from 09:00 --to 17:00 --block during
+
+# Open youtube only on weekend evenings
+hostblock schedule youtube.com --days sat,sun --from 18:00 --to 22:00 --block outside
+
+# Check what is blocked right now and when timed blocks open
+hostblock blocked
+```
+
+- **Stricter-only math:** Timed rules cannot be deleted or loosened. Adding a second rule on the same domain only adds blocked time (a site is blocked whenever *any* rule says blocked, and a permanent block always wins).
+- **Overnight windows:** Windows where `from > to` (such as `mon 22:00` to `07:00`) cleanly span midnight into the next morning.
+- **Minute-boundary reconciliation:** `hostblockd` wakes on exact minute boundaries to update `/etc/hosts` and flush `mDNSResponder`, while still reverting manual edits within ~150 ms during active windows.
+
+### 3. Frosted-glass Realignment page (browser extension)
+
+`/etc/hosts` stays the real system-level block. An optional Manifest V3 extension for **Helium** and Chromium-extension browsers (including **Search**) replaces the raw connection-refused error with a calm dashboard of better choices.
+
+<p align="center">
+  <img src="./assets/readme/realign-page.png" width="100%" alt="Real screenshot of the hostblock Realignment page showing reddit.com is blocked, It opens at 17:00, and frosted-glass tiles for Wikipedia, Notes, Calendar, Hacker News, and an editable Focus check note.">
+</p>
+
+- **Three tile types:** **Website** shortcuts (refuses blocked domains so tiles never loop), **Mac App** launchers with native app icons (launches verified `.app` bundles in `/Applications` or `/System/Applications` without a shell), and in-place editable **Note** cards.
+- **Live timed status:** Displays when a timed site opens next (`It opens at 17:00.`) and marks tiles `Blocked now` in real time if a window closes while the tab is open.
+- **Read-only native helper:** `./browser/host/install.sh` registers `hostblock_host.py`, which can only read `hostblock blocked --json`, list installed apps, read app icons, and launch approved apps. It cannot alter blocks.
+
+```sh
+./browser/host/install.sh
+# Then enable Developer mode in helium://extensions, click Load unpacked,
+# and select the browser/extension folder.
+```
+
+### 4. Automatic 77,000-domain adult-site list
+
+One permanent command subscribes `hostblockd` to the [StevenBlack/hosts](https://github.com/StevenBlack/hosts) porn extension (MIT license) and keeps adding new domains daily:
+
+```sh
+sudo ./tests/speed_gate.sh   # optional 1-minute resolver latency check at 260,000 lines
+hostblock autoblock          # asks you to type 'yes'; permanent once enabled
+```
+
+- **Separate high-speed store:** List domains live in `autoblock.txt` (~257,000 rendered `/etc/hosts` lines, ~110 MB daemon RSS, under 200 ms tamper revert) so `blocklist.json` and browser messaging stay fast and small.
+- **Least-privilege daily sync:** `io.github.esoteric-frog.hostblock-listsync` runs once a day as user `nobody` (`hostblock sync-list`), never as root.
+- **Protected domain guard:** `hostblockd` validates every domain and refuses a built-in protected set (`apple.com`, `github.com`, `google.com`, `.gov`, `.mil`, `.edu`, and core infrastructure) so a bad upstream list cannot brick essential services.
+
+---
 
 ## Who it is for
 
 hostblock is for people who are done negotiating with themselves.
 
-If a site has a hold on you (porn, gambling, a social feed, a forum you
-lose whole nights to), you already know how most blockers end. You set a
-limit when you feel strong. Later, in a weak moment, you turn it off in
-two clicks, and the limit was never really there. Screen Time, browser
-extensions and timers all share that flaw: the person who sets the limit
-can also lift it, right when it matters most.
+If a site has a hold on you (porn, gambling, a social feed, a forum you lose whole nights to), you already know how most blockers end. You set a limit when you feel strong. Later, in a weak moment, you turn it off in two clicks, and the limit was never really there. Screen Time, browser extensions, and focus timers all share that flaw: the person who sets the limit can also lift it right when it matters most.
 
-hostblock takes that choice away from your weakest moment and leaves it
-with your strongest one:
+hostblock takes that choice away from your weakest moment and leaves it with your strongest one:
 
-- **The decision is made once.** You choose to block a site when you are
-  clear-headed. After you confirm, there is no button, menu or command to
-  take it back.
-- **The urge has nothing to bargain with.** Cravings tend to pass. The
-  daemon simply outlasts them: edit `/etc/hosts` and the block is back in
-  about 150 ms.
-- **No list to stare at.** The menu bar never shows what you blocked, so
-  the app itself never becomes a reminder or a trigger.
-- **You must mean it.** Every add shows the exact lines and asks you to
-  confirm, because every add is permanent.
+- **The decision is made once.** After you confirm, there is no button, menu, or command to take it back.
+- **The urge has nothing to bargain with.** Edit `/etc/hosts` and the block is back in ~150 ms.
+- **No list to stare at.** The menu bar never displays blocked domains.
 
-This is not a gentle focus timer. It is for people who are committed to
-real change and want their computer on their side. If you want a block you
-can pause tomorrow, use something else.
+A blocker removes easy access; it does not treat addiction. hostblock works best alongside people you trust, a support group, or a professional.
 
-A blocker removes easy access. It does not treat addiction. hostblock works
-best as one part of a larger plan: people you trust, a support group, or a
-professional. If you are struggling, reaching out to someone is the
-strongest step you can take.
-
-## Why it is different
-
-1. **Append-only at the protocol level.** The daemon implements `add`, `list`,
-   `status` and nothing else. There is no `remove` verb.
-2. **Tamper reversion.** A root daemon watches `/private/etc` with kqueue and
-   restores its fenced section within ~150 ms of any edit, replace, truncate or
-   delete. Everything outside the fence is left alone.
-3. **The GUI never shows what is blocked.** Plain shield, no count, tooltip
-   never names a site, no list in the panel, and the panel never requests the
-   blocklist. `hostblock list` in a terminal is the only place it is shown.
-4. **Confirm before every add**, with the exact lines previewed.
-
-## Automatic adult-site list
-
-One command blocks a large public list of adult sites, and keeps adding the new ones:
-
-```
-hostblock autoblock
-```
-
-- The list is the porn extension of [StevenBlack/hosts](https://github.com/StevenBlack/hosts) (MIT license), about 77,000 site names.
-- A daily job downloads the list and adds the new sites. It never removes one.
-- It is permanent, like every block here. You cannot turn the list off, and you cannot unblock a site on it. Read the list source first if you are not sure.
-- The job runs as the user `nobody`. The root daemon checks every name, and refuses names under a short protected set (Apple, GitHub, Google, `.gov` and others), so a bad list cannot block them.
-- The menu bar does not show the list or a count. `hostblock status` shows the count.
-- With the list on, the hosts file holds about 257,000 lines, a tamper revert still takes well under one second, and the daemon uses about 110 MB of memory.
-- The list is off until you run the command.
+---
 
 ## How it works
 
 <p align="center">
-  <img src="./assets/readme/how-it-works.svg" width="100%" alt="Diagram: the menu bar app and the hostblock CLI talk to the root daemon hostblockd over a Unix socket (0660 root:admin) that only accepts add, list and status. hostblockd owns a fenced section of /etc/hosts between BEGIN and END hostblock markers; kqueue reports any edit and the daemon restores the fence in about 150 ms.">
+  <img src="./assets/readme/how-it-works.svg" width="100%" alt="Architecture diagram: Menu bar app, CLI + daily sync, and Realign extension talk over a Unix socket (0660 root:admin) to hostblockd (root LaunchDaemon, stricter-only rules, minute schedule tick, no remove verb), which manages a fenced section of /etc/hosts and uses kqueue on /private/etc to revert edits in ~150 ms.">
 </p>
 
-- **`daemon/hostblockd`**: Python 3 stdlib only, run as a root `LaunchDaemon`.
-  One `select()` loop over a kqueue and the control socket.
-- **`cli/hostblock`**: unprivileged client. Talks to the socket; needs `admin` group.
-- **`menubar/main.swift`**: `NSStatusItem` + `NSPopover`, run by a per-user
-  `LaunchAgent`. It only shells out to the CLI.
+- **`daemon/hostblockd`**: Python 3 stdlib only, run as a root `LaunchDaemon`. Single `select()` loop over `kqueue`, minute schedule ticks, and the control socket (`/var/run/hostblock/sock`, `0660 root:admin`).
+- **`cli/hostblock`**: Unprivileged Python 3 stdlib client (`add`, `schedule`, `autoblock`, `sync-list`, `blocked`, `list`, `status`).
+- **`menubar/main.swift`**: Native Cocoa `NSStatusItem` + `NSPopover`, run by a per-user `LaunchAgent`. Shells out only to the CLI.
+- **`browser/`**: Manifest V3 extension (`browser/extension/`) + stdlib native-messaging host (`browser/host/hostblock_host.py`).
 
 ## Install
 
-Requires macOS with the Xcode Command Line Tools (`xcode-select --install`) for
-`swiftc` and `/usr/bin/python3`.
+### Option 1: Build and install from source
 
 ```sh
 git clone https://github.com/esoteric-frog/hostblock.git
 cd hostblock
-./build.sh       # compiles the menu bar app into build/
-./install.sh     # asks for sudo once, then loads the daemon and the menu bar agent
+./build.sh       # compiles build/hostblock-menubar
+./install.sh     # asks for sudo once; loads root daemon, daily sync job, and menu bar agent
 ```
 
-`install.sh` puts the daemon in `/usr/local/libexec/hostblock`, the CLI in
-`/usr/local/bin/hostblock`, state in `/Library/Application Support/hostblock`, and
-saves a one-time copy of your original file to `/etc/hosts.pre-hostblock`.
+### Option 2: Prebuilt universal release
+
+Download `hostblock-v0.2.0-macos.zip` (universal `arm64` + `x86_64` binary included) from [**Releases**](https://github.com/esoteric-frog/hostblock/releases/latest), unzip, and run `./install.sh`.
+
+`install.sh` installs the daemon and binary into `/usr/local/libexec/hostblock`, the CLI into `/usr/local/bin/hostblock`, state into `/Library/Application Support/hostblock`, logs into `/Library/Logs/hostblock`, and a one-time backup of your original hosts file at `/etc/hosts.pre-hostblock`.
 
 ## Usage
 
-From the menu bar: click the shield, type a domain, press Return, confirm.
-
-From a terminal:
-
 ```sh
-hostblock add example.com           # also blocks www.example.com, on 127.0.0.1 and ::1
-hostblock add https://example.com/a # pasted URLs are fine
-hostblock list                      # the only place blocked sites are shown
-hostblock status
-```
-
-Requires membership in the `admin` group (the control socket is `0660 root:admin`).
-
-### Timed rules
-
-A timed rule blocks a site only at set times. Pick the days, one window, and
-whether the site is blocked during the window or outside it.
-
-```sh
-# no reddit at work
+hostblock add example.com             # blocks example.com + www.example.com permanently
+hostblock add https://example.com/p   # pasted URLs normalize automatically
 hostblock schedule reddit.com --days mon-fri --from 09:00 --to 17:00 --block during
-# youtube only on weekend evenings
-hostblock schedule youtube.com --days sat,sun --from 18:00 --to 22:00 --block outside
-# a window can cross midnight (Monday 22:00 to Tuesday 07:00)
-hostblock schedule news.example --days mon --from 22:00 --to 07:00 --block during
-hostblock blocked                   # what is blocked right now, and until when
+hostblock autoblock                   # permanently enable the ~77k adult-site list
+hostblock blocked [--json]            # active blocks right now and their open times
+hostblock list [--json]               # terminal-only view of entries and schedules
+hostblock status [--json]             # daemon health, sync status, and counts
 ```
 
-- A timed rule is permanent. There is no command to remove it or give it more
-  open time. Need another window? Add a second rule.
-- When several rules cover one site, the site is blocked if any rule says so.
-- A site with a full block ignores timed rules.
-- In the menu bar, pick **Timed**, then the days, the times and the mode.
-- Rules use the Mac's clock. Changing the clock or the time zone opens a timed
-  site. That needs the admin password.
+## Tests
 
-### Realignment page (Helium, Search)
-
-A blocked site normally shows a browser error. With the extension, Helium shows
-your own page instead: which site is blocked, when it opens, and tiles for the
-sites, Mac apps and notes you would rather use.
-
-1. `./browser/host/install.sh` (lets the page ask hostblock what is blocked and open apps)
-2. In `helium://extensions`, turn on **Developer mode**.
-3. Click **Load unpacked** and pick the `browser/extension` folder.
-
-The Search browser runs Chrome extensions too: add the same folder there.
-The installer also writes the helper into Chrome's folder, which Search reads.
-
-On the page, click **Edit** to add, move or remove tiles. A note tile holds
-your own text. **Export** and **Import** save the layout as a file. The
-extension cannot unblock anything: the helper only reads the blocked list,
-opens apps from the Applications folders, and reads app icons.
-
-## Test
+All tests run unprivileged in a temporary sandbox (`HOSTBLOCK_TEST_ROOT`) without touching `/etc/hosts`:
 
 ```sh
 python3 -m unittest discover -s tests -v
-./test.sh
 node --test browser/tests/
 python3 -m unittest browser/tests/test_host.py
+./test.sh
 ```
 
-The unit checks cover the timed-rule logic. `test.sh` runs the real daemon and
-CLI in a sandbox (`HOSTBLOCK_TEST_ROOT`): no root, no change to the real
-`/etc/hosts`. It checks add, refusal of IP addresses, that no remove verb
-exists, that an edit and a delete are both reverted, and that timed rules
-follow a test clock.
+## Limitations & undoing a block
 
-## Limitations
+- **Exact hostnames only:** `/etc/hosts` does not support wildcards.
+- **System resolver scope:** Applies system-wide (including private windows), but does not stop direct IP access, a VPN/proxy, a browser using custom DNS-over-HTTPS that bypasses macOS `mDNSResponder`, or another device.
+- **Browser DNS cache:** Quit and reopen your browser if an already-open tab still resolves a newly blocked site.
+- **Clock reliance for timed rules:** Timed schedules follow the Mac's local clock (changing macOS time requires administrator privileges).
+- **Undoing a block:** Deliberately unsupported from the UI and CLI. Removing a domain requires `sudo`, booting out `system/io.github.esoteric-frog.hostblockd`, hand-editing `/Library/Application Support/hostblock/blocklist.json` (or `autoblock.txt`), and bootstrapping the daemon again. This is friction, not cryptographic lock-in.
 
-- **No wildcards.** `/etc/hosts` matches exact names.
-- **`127.0.0.1` vs `0.0.0.0`.** A local webserver on port 80 will show its page.
-- **Does not stop** direct-IP access, a VPN or proxy, a browser using
-  DNS-over-HTTPS / secure DNS that skips the system resolver, or your phone. It
-  does apply to private windows: it is system-level.
-- **Open tabs keep working** until reloaded; browsers cache DNS themselves.
-- **`.local` names** are Bonjour names on macOS and are rejected at input.
-- **Screen Time** also blocks websites, but its limits are removable in a few
-  clicks by the person who set them. That is the property this tool removes.
-- Some VPN clients rewrite `/etc/hosts`; the daemon will fight them and the
-  audit log is where that shows up.
+## Linux vs macOS
 
-## Undoing a block
+hostblock started on Linux and moved to macOS with the same append-only guarantees:
 
-There is no supported way from the UI or CLI. That is the feature. It takes
-root, stopping the daemon, and hand-editing the daemon's JSON state, then
-starting the daemon again. This is friction, not a lock.
-
-## Linux and macOS
-
-hostblock started as a Linux tool. The macOS port keeps the same four commitments;
-this is what changed underneath:
-
-| Linux | macOS |
-| --- | --- |
-| inotify on `/etc` | kqueue `EVFILT_VNODE` on the `/private/etc` directory AND on the current hosts inode (re-armed after every event) |
-| systemd unit with sandboxing | `LaunchDaemon` (`launchctl bootstrap system`); the systemd hardening has no launchd equivalent and is simply gone |
-| `resolvectl flush-caches` | `dscacheutil -flushcache; killall -HUP mDNSResponder` |
-| `SO_PEERCRED` | `getpeereid(2)` via ctypes |
-| `wheel` group | `admin` group |
-| `/usr/bin/python3` (system) | `/usr/bin/python3` (Apple Command Line Tools shim, root-owned, Python 3.9) |
-| Quickshell QML bar widget | Swift `NSStatusItem` + `NSPopover` app, run by a per-user `LaunchAgent` |
-| GNU `install -D` | BSD `install -d` + `install -m` |
-
-`HOSTBLOCK_TEST_ROOT` still relocates all paths and drops the root check, so the
-watch/revert loop can be tested unprivileged. The socket path must stay short
-(AF_UNIX limit is 104 bytes on macOS).
+| Component | Linux | macOS |
+| --- | --- | --- |
+| File watcher | `inotify` on `/etc` | `kqueue` (`EVFILT_VNODE`) on `/private/etc` and the hosts inode |
+| Service supervisor | `systemd` unit | `LaunchDaemon` (`launchctl bootstrap system`) |
+| DNS cache flush | `resolvectl flush-caches` | `dscacheutil -flushcache; killall -HUP mDNSResponder` |
+| Socket peer auth | `SO_PEERCRED` | `getpeereid(2)` via `ctypes` (`admin` group) |
+| Desktop UI | Quickshell QML bar widget | Native Swift `NSStatusItem` + `NSPopover` `LaunchAgent` |
 
 ## Contributing
 
-Bug reports and small, focused pull requests are welcome. Read
-[CONTRIBUTING.md](./CONTRIBUTING.md) first; note that a `remove` verb will not be
-accepted. Security issues go through [SECURITY.md](./SECURITY.md).
+Bug reports and focused pull requests are welcome; read [CONTRIBUTING.md](./CONTRIBUTING.md) first (a `remove` verb will not be accepted). Report security issues via [SECURITY.md](./SECURITY.md).
 
 ## License
 
-[MIT](./LICENSE)
+Licensed under [MIT](./LICENSE). The optional `autoblock` list downloads the porn extension of [StevenBlack/hosts](https://github.com/StevenBlack/hosts) (MIT).
 
 <p align="center">
   <img src="./assets/readme/footer.svg" width="100%" alt="hostblock: append-only, by design. MIT licensed.">
