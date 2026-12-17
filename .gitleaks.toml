@@ -1,0 +1,10 @@
+title = "hostblock gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Chrome Manifest V3 public key (X.509 SubjectPublicKeyInfo ASN.1 DER, pins the unpacked extension ID)"
+paths = ['''^browser/extension/manifest\.json$''']
+regexTarget = "line"
+regexes = ['''"key":\s*"MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A[A-Za-z0-9+/=]+"''']
