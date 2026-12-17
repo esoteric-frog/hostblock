@@ -170,7 +170,7 @@ All tests run unprivileged in a temporary sandbox (`HOSTBLOCK_TEST_ROOT`) withou
 
 ```sh
 python3 -m unittest discover -s tests -v
-node --test browser/tests/
+node --test browser/tests/*.test.mjs
 python3 -m unittest browser/tests/test_host.py
 ./test.sh
 ```
