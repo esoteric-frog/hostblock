@@ -24,6 +24,11 @@ grep -q $'127.0.0.1\tlocalhost' "$HOSTS" || fail "lines outside the fence were l
 python3 cli/hostblock add 203.0.113.7 2>/dev/null && fail "an IP address was accepted"
 python3 cli/hostblock remove example.com 2>/dev/null && fail "a remove verb exists"
 
+# no name is dropped without a word, however long the request is
+# shellcheck disable=SC2046
+python3 cli/hostblock add $(printf 'example.com %.0s' $(seq 1 300)) late.example >/dev/null || fail "a long add failed"
+grep -q $'127.0.0.1\tlate.example' "$HOSTS" || fail "a name after the first 256 was dropped"
+
 sed -i '' '/example.com/d' "$HOSTS"                     # tamper: edit in place
 sleep 0.6
 grep -q $'127.0.0.1\texample.com' "$HOSTS" || fail "edit was not reverted"
@@ -33,6 +38,15 @@ sleep 0.6
 grep -q $'127.0.0.1\texample.com' "$HOSTS" || fail "delete was not reverted"
 grep -q $'127.0.0.1\tlocalhost' "$HOSTS" || fail "localhost was not restored"
 
+# tamper: the END line becomes a redirect, with a line of the owner after it
+printf '192.0.2.5\tnas.home\n# my note\n' >> "$HOSTS"; sleep 0.6
+sed -i '' $'s/^# END hostblock$/192.0.2.9\texample.com/' "$HOSTS"
+sleep 0.6
+grep -q '^# END hostblock$' "$HOSTS" || fail "the END line was not restored"
+grep -q $'192.0.2.5\tnas.home' "$HOSTS" || fail "a line after the section was lost with the END line"
+grep -q '^# my note$' "$HOSTS" || fail "a comment after the section was lost with the END line"
+! grep -q '192.0.2.9' "$HOSTS" || fail "a redirect of a blocked name stayed in the file"
+[ "$(grep -c $'127.0.0.1\texample.com' "$HOSTS")" = 1 ] || fail "the block lines were doubled"
 python3 cli/hostblock status --json | grep -q '"hostsInSync": true' || fail "status not in sync"
 
 # a second daemon must refuse to start, and leave the first one serving

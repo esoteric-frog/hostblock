@@ -169,6 +169,18 @@ class BlockerTest(unittest.TestCase):
         self.assertNotIn("reddit.com", self.hosts())
         self.assertIn("127.0.0.1\tlocalhost", self.hosts())
 
+    def test_a_lost_end_line_keeps_only_lines_that_are_not_ours(self):
+        self.add_rule()                                    # open at 08:30
+        self.add_rule(domain="c.com", block="outside")     # blocked at 08:30
+        before_end = self.hosts().replace(hb.END + "\n", "")
+        _write(os.path.join(ROOT, "etc", "hosts"),
+               before_end + "127.0.0.1\treddit.com\n192.0.2.5 nas.home  # reddit.com is not here\n")
+        self.b.reconcile(reason="watch")
+        after = self.hosts().split(hb.END + "\n")[1]
+        # a stale line of a rule that is now open goes, so the site can open
+        self.assertEqual(after, "192.0.2.5 nas.home  # reddit.com is not here\n")
+        self.assertEqual(self.b.state["unmanaged"]["before"], ["127.0.0.1\tlocalhost", ""])
+
     def test_rule_survives_restart(self):
         self.add_rule()
         again = hb.Blocker()

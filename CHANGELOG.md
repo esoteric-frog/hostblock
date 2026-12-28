@@ -27,6 +27,8 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 
 - Menu bar app: Cmd+V, Cmd+C, Cmd+X, Cmd+A and Cmd+Z now work in the address box.
+- A long `hostblock add` no longer drops the names after the first 256 without a word.
+- Lines you add after the hostblock section stay when its `# END hostblock` line is lost.
 
 ## [0.2.0] - 2026-12-17
 

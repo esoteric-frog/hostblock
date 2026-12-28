@@ -515,8 +515,9 @@ def seconds_to_next_tick():
     return TICK - (time.time() % TICK) + 0.05
 
 
-def split_hosts(text):
-    """-> (before, managed, after). Managed is None when no fence is present."""
+def split_hosts(text, blocked):
+    """-> (before, managed, after). Managed is None when no fence is present.
+    `blocked` is every name that hostblock may write."""
     lines = text.splitlines()
     try:
         i = lines.index(BEGIN)
@@ -525,8 +526,11 @@ def split_hosts(text):
     for j in range(i + 1, len(lines)):
         if lines[j] == END:
             return lines[:i], lines[i:j + 1], lines[j + 1:]
-    # Fence opened but never closed - treat the remainder as managed and rebuild.
-    return lines[:i], lines[i:], []
+    # Fence opened but never closed: rebuild it. The owner's lines may be in the
+    # remainder, so keep each line that is not ours and names no blocked site.
+    after = [x for x in lines[i + 1:] if x not in NOTICE and x != BEGIN
+             and blocked.isdisjoint(n.lower().rstrip(".") for n in x.split("#", 1)[0].split()[1:])]
+    return lines[:i], lines[i:], after
 
 
 def read_hosts():
@@ -585,7 +589,9 @@ class Blocker:
         text = read_hosts()
         if text is None:
             return False
-        before, managed, after = split_hosts(text)
+        rows = self.state["entries"] + self.state["schedules"]
+        before, managed, after = split_hosts(
+            text, self.auto_names.union(*(x.get("names", []) for x in rows)))
 
         # Keep a copy of everything outside our fence. If /etc/hosts is deleted
         # or truncated we must put `127.0.0.1 localhost` back too - recreating
