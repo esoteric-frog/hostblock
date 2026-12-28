@@ -6,6 +6,28 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Setup window: opens on a new Mac. Choose groups (porn, gambling, social media, fake news), leave out big sites you need, lock them, and add the browser extension.
+- `hostblock setup GROUP... [--leave-out SITE...]` and `hostblock groups`.
+- A person must approve each new block in the macOS password or Touch ID dialog. The daemon asks, and names each site.
+- Rules for AI agents: `AGENTS.md`, a notice in the hosts file, and locked Claude Code deny rules.
+- Menu bar app: the panel closes by itself 2 seconds after the mouse leaves it. Typing or saving keeps it open.
+
+### Changed
+
+- `hostblock setup porn` replaces `hostblock autoblock`. A Mac with the old list on keeps it as the `porn` group.
+- `hostblock add` takes at most 8 new sites at a time, so the approval can show each one.
+- `hostblock status --json` has `groups` in place of `autoblock`.
+
+### Security
+
+- Any admin user process could send names straight to the automatic list and block any site for good. Only the list job may do that now.
+
+### Fixed
+
+- Menu bar app: Cmd+V, Cmd+C, Cmd+X, Cmd+A and Cmd+Z now work in the address box.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added

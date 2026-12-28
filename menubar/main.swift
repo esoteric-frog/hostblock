@@ -6,11 +6,10 @@
 //   - no list, no remove button, and the blocklist is never requested
 //   - a confirm step that shows the exact /etc/hosts lines before writing
 // All privileged work happens in the daemon; this app only shells out to the
-// unprivileged CLI (`hostblock status --json` and `hostblock add`).
+// unprivileged CLI (`status`, `groups`, `add`, `schedule`, `setup`).
 
 import Cocoa
 
-let cliPath = ProcessInfo.processInfo.environment["HOSTBLOCK_CLI"] ?? "/usr/local/bin/hostblock"
 let launchdLabel = "io.github.esoteric-frog.hostblockd"
 
 // MARK: - Model (mirror of the daemon's normalize/expand, preview only)
@@ -85,41 +84,20 @@ enum Model {
     }
 }
 
-// MARK: - CLI plumbing
-
-func runCLI(_ args: [String], _ completion: @escaping (Int32, String, String) -> Void) {
-    DispatchQueue.global(qos: .userInitiated).async {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: cliPath)
-        p.arguments = args
-        let out = Pipe(), err = Pipe()
-        p.standardOutput = out
-        p.standardError = err
-        do {
-            try p.run()
-        } catch {
-            DispatchQueue.main.async { completion(-1, "", "Could not run \(cliPath)") }
-            return
-        }
-        let o = out.fileHandleForReading.readDataToEndOfFile()
-        let e = err.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        let so = String(data: o, encoding: .utf8) ?? ""
-        let se = String(data: e, encoding: .utf8) ?? ""
-        DispatchQueue.main.async { completion(p.terminationStatus, so, se) }
-    }
-}
-
 // MARK: - Panel
 
 final class PanelViewController: NSViewController, NSTextFieldDelegate {
     var onStateChange: ((Bool) -> Void)?
+    var onBusy: ((Bool) -> Void)?
+    var onSetup: (() -> Void)?
+    var onRefresh: (() -> Void)?
 
     private(set) var daemonUp = false { didSet { onStateChange?(daemonUp) } }
     private var blockAddresses = ["127.0.0.1", "::1"]
     private var lastRevert = ""
     private var pendingDomain = ""
-    private var busy = false
+    private(set) var busy = false { didSet { onBusy?(busy) } }
+    private(set) var groups: [String]?
     private var statusRunning = false
 
     private let heroIcon = NSImageView()
@@ -152,7 +130,7 @@ final class PanelViewController: NSViewController, NSTextFieldDelegate {
 
     private let errorLabel = NSTextField(wrappingLabelWithString: "")
     private let noticeLabel = NSTextField(wrappingLabelWithString: "")
-    private let footer = NSTextField(labelWithString: "Watching /etc/hosts")
+    private let setupButton = NSButton(title: "Block whole groups\u{2026}", target: nil, action: nil)
 
     override func loadView() {
         let root = NSStackView()
@@ -284,9 +262,12 @@ final class PanelViewController: NSViewController, NSTextFieldDelegate {
         root.addArrangedSubview(noticeLabel)
 
         // footer
-        footer.font = NSFont.systemFont(ofSize: 10)
-        footer.textColor = .tertiaryLabelColor
-        root.addArrangedSubview(footer)
+        setupButton.target = self
+        setupButton.action = #selector(openSetup)
+        setupButton.isBordered = false
+        setupButton.contentTintColor = .secondaryLabelColor
+        setupButton.font = NSFont.systemFont(ofSize: 11)
+        root.addArrangedSubview(setupButton)
 
         let container = NSView()
         container.addSubview(root)
@@ -297,7 +278,7 @@ final class PanelViewController: NSViewController, NSTextFieldDelegate {
             root.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             container.widthAnchor.constraint(equalToConstant: 360),
         ])
-        for v in [hero, downStack, modeSwitch, timedStack, inputRow, confirmStack, errorLabel, noticeLabel, footer] as [NSView] {
+        for v in [hero, downStack, modeSwitch, timedStack, inputRow, confirmStack, errorLabel, noticeLabel] as [NSView] {
             v.widthAnchor.constraint(equalTo: root.widthAnchor, constant: -28).isActive = true
         }
         dayPicker.widthAnchor.constraint(equalTo: timedStack.widthAnchor).isActive = true
@@ -309,7 +290,10 @@ final class PanelViewController: NSViewController, NSTextFieldDelegate {
 
     // MARK: state
 
+    @objc func openSetup() { onSetup?() }
+
     func opened() {
+        if busy { return }
         errorLabel.stringValue = ""
         noticeLabel.stringValue = ""
         pendingDomain = ""
@@ -336,9 +320,11 @@ final class PanelViewController: NSViewController, NSTextFieldDelegate {
                 self.daemonUp = (obj["ok"] as? Bool) ?? true
                 if let a = obj["blockAddresses"] as? [String], !a.isEmpty { self.blockAddresses = a }
                 self.lastRevert = (obj["lastRevert"] as? String) ?? ""
+                self.groups = obj["groups"] as? [String]
             } else {
                 self.daemonUp = false
             }
+            self.onRefresh?()
             self.render()
         }
     }
@@ -431,12 +417,12 @@ final class PanelViewController: NSViewController, NSTextFieldDelegate {
         cancelButton.isEnabled = !busy
         modeSwitch.isHidden = !(daemonUp && pendingDomain.isEmpty)
         timedStack.isHidden = !(daemonUp && pendingDomain.isEmpty && isTimed)
-        confirmButton.title = busy ? "Saving…" : (isTimed ? "Add timed rule" : "Block permanently")
+        confirmButton.title = busy ? "Waiting for your approval…" : (isTimed ? "Add timed rule" : "Block permanently")
         confirmQuestion.stringValue = isTimed ? timedSummary : "Block \(pendingDomain) permanently?"
         previewBox.stringValue = "  " + Model.previewLines(pendingDomain, blockAddresses).joined(separator: "\n  ")
         errorLabel.isHidden = errorLabel.stringValue.isEmpty
         noticeLabel.isHidden = noticeLabel.stringValue.isEmpty
-        footer.isHidden = true
+        setupButton.isHidden = !(daemonUp && pendingDomain.isEmpty && !busy)
         view.layoutSubtreeIfNeeded()
     }
 }
@@ -448,8 +434,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let popover = NSPopover()
     private let panel = PanelViewController()
     private var timer: Timer?
+    private var autoClose = AutoClose()
+    private var closeTimer: Timer?
+    private var setup: SetupWindowController?
+    private var keyMonitor: Any?
+    var mouseLocation: () -> NSPoint = { NSEvent.mouseLocation }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.mainMenu = makeMainMenu()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = statusItem.button {
             let img = NSImage(systemSymbolName: "shield.fill", accessibilityDescription: "Block a website")
@@ -466,6 +458,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             b.toolTip = up ? "Block a website" : "hostblockd is not running"
             b.appearsDisabled = !up
         }
+        // The macOS approval dialog takes the focus. A transient panel would close then.
+        panel.onBusy = { [weak self] busy in self?.popover.behavior = busy ? .applicationDefined : .transient }
+        panel.onSetup = { [weak self] in
+            self?.popover.performClose(nil)
+            self?.showSetup()
+        }
+        panel.onRefresh = { [weak self] in self?.offerSetupOnce() }
         popover.contentViewController = panel
         popover.behavior = .transient
         popover.delegate = self
@@ -473,6 +472,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             self?.panel.refresh()
         }
+    }
+
+    /// Opens the setup window by itself one time, on a Mac with no group on yet.
+    private func offerSetupOnce() {
+        let key = "setupOffered"
+        guard panel.groups != nil, !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        if panel.groups?.isEmpty == true { showSetup() }
+    }
+
+    private func showSetup() {
+        if setup == nil { setup = SetupWindowController() }
+        setup?.open()
     }
 
     @objc func toggle(_ sender: Any?) {
@@ -483,6 +495,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             panel.opened()
         }
+    }
+
+    private var mouseOver: Bool {
+        [panel.view.window, statusItem.button?.window].contains { $0?.frame.contains(mouseLocation()) == true }
+    }
+
+    func popoverDidShow(_ notification: Notification) {
+        stopWatching()
+        autoClose = AutoClose()
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            self?.autoClose.touched()
+            return event
+        }
+        closeTimer = Timer.scheduledTimer(withTimeInterval: AutoClose.interval, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            if self.autoClose.tick(mouseOver: self.mouseOver, busy: self.panel.busy) {
+                self.stopWatching()
+                self.popover.performClose(nil)
+                NSApp.hide(nil)         // gives the keyboard back to the app used before
+            }
+        }
+    }
+
+    func popoverDidClose(_ notification: Notification) { stopWatching() }
+
+    private func stopWatching() {
+        closeTimer?.invalidate()
+        closeTimer = nil
+        if let m = keyMonitor { NSEvent.removeMonitor(m) }
+        keyMonitor = nil
     }
 }
 

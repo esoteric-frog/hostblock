@@ -21,3 +21,5 @@ jobs:
         run: ./test.sh
       - name: Build menu bar app
         run: ./build.sh
+      - name: Menu bar checks
+        run: ./tests/menubar/run.sh

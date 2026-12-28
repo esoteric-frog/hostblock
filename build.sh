@@ -3,5 +3,5 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 mkdir -p build
-xcrun swiftc -O -framework Cocoa menubar/main.swift -o build/hostblock-menubar
+xcrun swiftc -O -framework Cocoa menubar/*.swift -o build/hostblock-menubar
 echo "built build/hostblock-menubar"

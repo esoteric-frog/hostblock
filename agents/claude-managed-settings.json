@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(//etc/hosts)",
+      "Edit(//private/etc/hosts)",
+      "Edit(//Library/Application Support/hostblock/**)",
+      "Edit(//usr/local/libexec/hostblock/**)",
+      "Edit(//Library/LaunchDaemons/io.github.esoteric-frog.hostblock*)",
+      "Bash(sudo *hostblock*)",
+      "Bash(sudo *etc/hosts*)",
+      "Bash(*launchctl *hostblock*)",
+      "Bash(*Application Support/hostblock*)",
+      "Bash(*authorizationdb *hostblock*)"
+    ]
+  }
+}
