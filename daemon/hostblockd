@@ -1044,6 +1044,11 @@ def ask_owner(form, question, right=APPROVAL_RIGHT, dialog=True):
     """Show the macOS password or Touch ID dialog in the login session that made
     `form`. -> 0 when a person approved, else the Security framework error."""
     sec = ctypes.CDLL("/System/Library/Frameworks/Security.framework/Security")
+    # Refuse when our rule is not installed. macOS would use its general rule,
+    # which can say yes with no dialog.
+    code = sec.AuthorizationRightGet(right, None)
+    if code:
+        return code
     ref = ctypes.c_void_p()
     code = sec.AuthorizationCreateFromExternalForm((ctypes.c_ubyte * 32)(*form), ctypes.byref(ref))
     if code:

@@ -24,6 +24,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- The daemon refuses a new block when its macOS approval rule is not installed.
 - Any admin user process could send names straight to the automatic list and block any site for good. Only the list job may do that now.
 
 ### Fixed

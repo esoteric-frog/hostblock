@@ -64,6 +64,9 @@ class Gate(unittest.TestCase):
         self.assertEqual(sec.AuthorizationCreate(None, None, 0, ctypes.byref(ref)), 0)
         self.assertEqual(sec.AuthorizationMakeExternalForm(ref, form), 0)
         self.assertNotEqual(hb.ask_owner(bytes(form), "Test?", dialog=False), 0)
+        # With no rule installed, macOS uses its general rule. That one can say yes by itself.
+        missing = b"io.github.esoteric-frog.hostblock.not-installed"
+        self.assertEqual(hb.ask_owner(bytes(form), "Test?", right=missing, dialog=False), -60005)
         self.assertEqual(hb.ask_owner(bytes(form), "Test?", right=b"system.burn", dialog=False), 0)
         self.assertNotEqual(hb.ask_owner(b"\0" * 32, "Test?", right=b"system.burn", dialog=False), 0)
 
