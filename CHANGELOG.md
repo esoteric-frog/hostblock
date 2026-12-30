@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-30
+
 ### Added
 
 - Setup window: opens on a new Mac. Choose groups (porn, gambling, social media, fake news), leave out big sites you need, lock them, and add the browser extension.
@@ -26,6 +28,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Menu bar app: a site that is already blocked now says "Already blocked", not "Blocked".
 - Menu bar app: Cmd+V, Cmd+C, Cmd+X, Cmd+A and Cmd+Z now work in the address box.
 - A long `hostblock add` no longer drops the names after the first 256 without a word.
 - Lines you add after the hostblock section stay when its `# END hostblock` line is lost.
@@ -59,6 +62,7 @@ All notable changes to this project are documented here. The format follows
 - `test.sh`: sandboxed end-to-end test via `HOSTBLOCK_TEST_ROOT`, no root needed.
 - `build.sh`, `install.sh`, `install-root.sh` and launchd plists.
 
-[Unreleased]: https://github.com/esoteric-frog/hostblock/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/esoteric-frog/hostblock/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/esoteric-frog/hostblock/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/esoteric-frog/hostblock/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/esoteric-frog/hostblock/releases/tag/v0.1.0

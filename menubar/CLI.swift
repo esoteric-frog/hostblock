@@ -24,3 +24,10 @@ func runCLI(_ args: [String], _ completion: @escaping (Int32, String, String) ->
         DispatchQueue.main.async { completion(p.terminationStatus, so, se) }
     }
 }
+
+/// What the panel says after `hostblock add` worked.
+func addNotice(_ out: String) -> String {
+    out.hasPrefix("already blocked")
+        ? "Already blocked. Nothing changed, so there was nothing to approve."
+        : "Blocked. Quit and reopen your browser - Chrome, Brave and Safari cache DNS internally and may ignore /etc/hosts until restarted."
+}

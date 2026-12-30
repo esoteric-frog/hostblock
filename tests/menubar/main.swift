@@ -71,4 +71,7 @@ choice.leftOut.insert("stake")
 check(choice.arguments(groups) == ["setup", "gambling", "--yes", "--leave-out", "stake"], "wrong setup command")
 choice.leftOut.remove("whatsapp")
 check(choice.pending(groups).map(\.id) == ["gambling", "social"], "a newly ticked site was not sent")
-print("PASS: Cmd+V, Cmd+A, auto-close, setup choice")
+check(addNotice("already blocked: example.com\n").hasPrefix("Already blocked"), "an old block looks like a new one")
+check(addNotice("blocked example.com -> example.com, www.example.com\n\nDNS cache flushed.\n").hasPrefix("Blocked."), "a new block has the wrong message")
+
+print("PASS: Cmd+V, Cmd+A, auto-close, setup choice, add message")

@@ -171,7 +171,7 @@ cd hostblock
 
 ### Option 2: Prebuilt universal release
 
-Download `hostblock-v0.2.0-macos.zip` (universal `arm64` + `x86_64` binary included) from [**Releases**](https://github.com/esoteric-frog/hostblock/releases/latest), unzip, and run `./install.sh`.
+Download `hostblock-v0.3.0-macos.zip` (universal `arm64` + `x86_64` binary included) from [**Releases**](https://github.com/esoteric-frog/hostblock/releases/latest), unzip, and run `./install.sh`.
 
 `install.sh` installs the daemon and binary into `/usr/local/libexec/hostblock`, the CLI into `/usr/local/bin/hostblock`, state into `/Library/Application Support/hostblock`, logs into `/Library/Logs/hostblock`, and a one-time backup of your original hosts file at `/etc/hosts.pre-hostblock`.
 

@@ -376,7 +376,7 @@ final class PanelViewController: NSViewController, NSTextFieldDelegate {
                 let last = out.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "\n").last ?? ""
                 self.noticeLabel.stringValue = timed
                     ? (last.isEmpty ? "Timed rule added." : last) + " This rule cannot be removed."
-                    : "Blocked. Quit and reopen your browser - Chrome, Brave and Safari cache DNS internally and may ignore /etc/hosts until restarted."
+                    : addNotice(out)
                 self.refresh()
             } else {
                 let msg = err.trimmingCharacters(in: .whitespacesAndNewlines)
