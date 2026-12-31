@@ -23,6 +23,18 @@ touch "$LOGS/listsync.log"
 chown nobody:admin "$LOGS/listsync.log"
 chmod 644 "$LOGS/listsync.log"
 
+# The macOS dialog that a person must answer before a new block. "allow-root" is
+# off because the daemon that asks is root.
+security authorizationdb write io.github.esoteric-frog.hostblock.add < "$SRC/agents/approval-right.plist"
+
+# Rules for AI agents. Claude Code reads both from this admin-only folder.
+CLAUDE="/Library/Application Support/ClaudeCode"
+install -d -o root -g wheel -m 755 "$CLAUDE" "$CLAUDE/managed-settings.d"
+install -o root -g wheel -m 644 "$SRC/agents/claude-managed-settings.json" "$CLAUDE/managed-settings.d/hostblock.json"
+if [ ! -e "$CLAUDE/CLAUDE.md" ]; then
+  install -o root -g wheel -m 644 "$SRC/AGENTS.md" "$CLAUDE/CLAUDE.md"
+fi
+
 # Keep a root-owned copy of the source for later reference.
 rsync -a --delete --exclude build "$SRC/" "$LIB/src/"
 chown -R root:wheel "$LIB/src"
@@ -40,7 +52,7 @@ for i in $(seq 1 60); do [ -S "$SOCK" ] && break; sleep 0.5; done
 launchctl print "system/$LABEL" | grep -E "state =|pid =" || true
 [ -S "$SOCK" ] && echo "daemon socket up" || { echo "daemon socket missing; see $LOGS/hostblockd.log" >&2; tail -20 "$LOGS/hostblockd.log" >&2; exit 1; }
 
-# The daily list job. It does nothing until `hostblock autoblock` is run.
+# The daily list job. It does nothing until a group is on.
 launchctl bootout "system/$SYNC" 2>/dev/null || true
 launchctl bootstrap system "/Library/LaunchDaemons/$SYNC.plist"
 launchctl enable "system/$SYNC"

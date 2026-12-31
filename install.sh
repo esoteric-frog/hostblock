@@ -6,6 +6,8 @@ SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AGENT=io.github.esoteric-frog.hostblock-menubar
 UID_NUM="$(id -u)"
 
+[ -x "$SRC/build/hostblock-menubar" ] || "$SRC/build.sh"
+
 echo "==> root components (sudo)"
 sudo "$SRC/install-root.sh"
 
@@ -20,4 +22,4 @@ launchctl print "gui/$UID_NUM/$AGENT" | grep -E "state =|pid =" || true
 
 echo
 echo "done. Try:  hostblock status"
-echo "The shield icon is in the menu bar (top right)."
+echo "The shield icon is in the menu bar (top right). On a new Mac, the setup window opens now."

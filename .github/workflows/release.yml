@@ -17,8 +17,8 @@ jobs:
       - name: Build universal menu bar binary
         run: |
           mkdir -p build
-          xcrun swiftc -O -framework Cocoa -target arm64-apple-macos11 menubar/main.swift -o build/hostblock-menubar-arm64
-          xcrun swiftc -O -framework Cocoa -target x86_64-apple-macos11 menubar/main.swift -o build/hostblock-menubar-x86_64
+          xcrun swiftc -O -framework Cocoa -target arm64-apple-macos11 menubar/*.swift -o build/hostblock-menubar-arm64
+          xcrun swiftc -O -framework Cocoa -target x86_64-apple-macos11 menubar/*.swift -o build/hostblock-menubar-x86_64
           lipo -create build/hostblock-menubar-arm64 build/hostblock-menubar-x86_64 -output build/hostblock-menubar
           lipo -info build/hostblock-menubar
       - name: Package source + binary

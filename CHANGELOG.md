@@ -6,6 +6,34 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-30
+
+### Added
+
+- Setup window: opens on a new Mac. Choose groups (porn, gambling, social media, fake news), leave out big sites you need, lock them, and add the browser extension.
+- `hostblock setup GROUP... [--leave-out SITE...]` and `hostblock groups`.
+- A person must approve each new block in the macOS password or Touch ID dialog. The daemon asks, and names each site.
+- Rules for AI agents: `AGENTS.md`, a notice in the hosts file, and locked Claude Code deny rules.
+- Menu bar app: the panel closes by itself 2 seconds after the mouse leaves it. Typing or saving keeps it open.
+
+### Changed
+
+- `hostblock setup porn` replaces `hostblock autoblock`. A Mac with the old list on keeps it as the `porn` group.
+- `hostblock add` takes at most 8 new sites at a time, so the approval can show each one.
+- `hostblock status --json` has `groups` in place of `autoblock`.
+
+### Security
+
+- The daemon refuses a new block when its macOS approval rule is not installed.
+- Any admin user process could send names straight to the automatic list and block any site for good. Only the list job may do that now.
+
+### Fixed
+
+- Menu bar app: a site that is already blocked now says "Already blocked", not "Blocked".
+- Menu bar app: Cmd+V, Cmd+C, Cmd+X, Cmd+A and Cmd+Z now work in the address box.
+- A long `hostblock add` no longer drops the names after the first 256 without a word.
+- Lines you add after the hostblock section stay when its `# END hostblock` line is lost.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added
@@ -35,6 +63,7 @@ All notable changes to this project are documented here. The format follows
 - `test.sh`: sandboxed end-to-end test via `HOSTBLOCK_TEST_ROOT`, no root needed.
 - `build.sh`, `install.sh`, `install-root.sh` and launchd plists.
 
-[Unreleased]: https://github.com/esoteric-frog/hostblock/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/esoteric-frog/hostblock/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/esoteric-frog/hostblock/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/esoteric-frog/hostblock/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/esoteric-frog/hostblock/releases/tag/v0.1.0

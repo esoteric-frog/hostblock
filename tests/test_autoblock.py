@@ -30,7 +30,7 @@ def fresh_blocker(on=True):
         fh.write("127.0.0.1\tlocalhost\n")
     blocker = hb.Blocker()
     if on:
-        blocker.autoblock(UID)
+        blocker.setup({"porn": []}, UID)
     return blocker
 
 
@@ -42,25 +42,23 @@ def hosts():
 class Switch(unittest.TestCase):
     def test_off_after_install_and_refuses_names(self):
         b = fresh_blocker(on=False)
-        self.assertFalse(b.status()["autoblock"])
-        resp = b.autoadd(["adult-zero.example"], UID)
+        self.assertFalse(b.status()["groups"])
+        resp = b.autoadd("porn", ["adult-zero.example"], UID)
         self.assertFalse(resp["ok"])
         self.assertNotIn("adult-zero.example", hosts())
 
     def test_turning_on_twice_keeps_the_first_time(self):
-        b = fresh_blocker(on=False)
-        first = b.autoblock(UID)
-        second = b.autoblock(UID)
-        self.assertFalse(first["already"])
-        self.assertTrue(second["already"])
-        self.assertEqual(first["enabled"], second["enabled"])
-        self.assertTrue(b.status()["autoblock"])
+        b = fresh_blocker()
+        b.state["groups"]["porn"]["enabled"] = "first"
+        b.setup({"porn": []}, UID)
+        self.assertEqual(b.state["groups"]["porn"]["enabled"], "first")
+        self.assertEqual(b.status()["groups"], ["porn"])
 
 
 class AutoAdd(unittest.TestCase):
     def test_writes_name_and_www_twin_on_both_addresses(self):
         b = fresh_blocker()
-        resp = b.autoadd(["adult-one.example"], UID)
+        resp = b.autoadd("porn", ["adult-one.example"], UID)
         self.assertEqual((resp["added"], resp["already"], resp["rejected"], resp["total"]), (1, 0, 0, 1))
         text = hosts()
         for line in ("127.0.0.1\tadult-one.example\n", "127.0.0.1\twww.adult-one.example\n",
@@ -71,20 +69,20 @@ class AutoAdd(unittest.TestCase):
 
     def test_www_name_also_blocks_the_bare_name(self):
         b = fresh_blocker()
-        b.autoadd(["www.adult-bare.example"], UID)
+        b.autoadd("porn", ["www.adult-bare.example"], UID)
         self.assertIn("127.0.0.1\tadult-bare.example\n", hosts())
 
     def test_same_list_again_changes_nothing(self):
         b = fresh_blocker()
-        b.autoadd(["adult-two.example", "www.adult-two.example"], UID)
+        b.autoadd("porn", ["adult-two.example", "www.adult-two.example"], UID)
         before = hosts()
-        resp = b.autoadd(["adult-two.example", "www.adult-two.example"], UID)
+        resp = b.autoadd("porn", ["adult-two.example", "www.adult-two.example"], UID)
         self.assertEqual((resp["added"], resp["already"]), (0, 2))
         self.assertEqual(hosts(), before)
 
     def test_protected_names_are_refused(self):
         b = fresh_blocker()
-        resp = b.autoadd(["github.com", "raw.githubusercontent.com", "www.apple.com",
+        resp = b.autoadd("porn", ["github.com", "raw.githubusercontent.com", "www.apple.com",
                           "sub.agency.gov", "adult-three.example"], UID)
         self.assertEqual((resp["added"], resp["rejected"]), (1, 4))
         text = hosts()
@@ -94,7 +92,7 @@ class AutoAdd(unittest.TestCase):
 
     def test_bad_rows_are_refused_and_good_rows_still_land(self):
         b = fresh_blocker()
-        resp = b.autoadd(["localhost", "0.0.0.0", "not a name", 7, None, "adult-four.example"], UID)
+        resp = b.autoadd("porn", ["localhost", "0.0.0.0", "not a name", 7, None, "adult-four.example"], UID)
         self.assertEqual((resp["added"], resp["rejected"]), (1, 5))
         self.assertIn("127.0.0.1\tadult-four.example\n", hosts())
 
@@ -103,16 +101,16 @@ class AutoAdd(unittest.TestCase):
         old = hb.MAX_AUTO
         hb.MAX_AUTO = 2
         self.addCleanup(setattr, hb, "MAX_AUTO", old)
-        resp = b.autoadd(["cap-a.example", "cap-b.example", "cap-c.example"], UID)
+        resp = b.autoadd("porn", ["cap-a.example", "cap-b.example", "cap-c.example"], UID)
         self.assertEqual((resp["added"], resp["rejected"], resp["total"]), (2, 1, 2))
-        again = b.autoadd(["cap-d.example"], UID)
+        again = b.autoadd("porn", ["cap-d.example"], UID)
         self.assertEqual((again["added"], again["rejected"]), (0, 1))
 
 
 class WithHandBlocks(unittest.TestCase):
     def test_hand_add_of_a_list_name_is_already(self):
         b = fresh_blocker()
-        b.autoadd(["adult-five.example"], UID)
+        b.autoadd("porn", ["adult-five.example"], UID)
         resp = b.add(["adult-five.example"], UID)
         self.assertEqual(resp["already"], ["adult-five.example"])
         self.assertEqual(hosts().count("127.0.0.1\tadult-five.example\n"), 1)
@@ -120,20 +118,20 @@ class WithHandBlocks(unittest.TestCase):
     def test_name_blocked_by_hand_first_is_written_once(self):
         b = fresh_blocker()
         b.add(["adult-six.example"], UID)
-        b.autoadd(["adult-six.example"], UID)
+        b.autoadd("porn", ["adult-six.example"], UID)
         self.assertEqual(hosts().count("127.0.0.1\tadult-six.example\n"), 1)
         self.assertEqual(hosts().count("::1\twww.adult-six.example\n"), 1)
 
     def test_timed_rule_on_a_list_name_is_already_permanent(self):
         b = fresh_blocker()
-        b.autoadd(["adult-seven.example"], UID)
+        b.autoadd("porn", ["adult-seven.example"], UID)
         resp = b.schedule({"domain": "adult-seven.example", "days": "mon-fri",
                            "from": "09:00", "to": "17:00", "block": "during"}, UID)
         self.assertEqual(resp.get("already"), "permanently blocked")
 
     def test_blocked_reply_leaves_list_out(self):
         b = fresh_blocker()
-        b.autoadd(["adult-eight.example"], UID)
+        b.autoadd("porn", ["adult-eight.example"], UID)
         b.add(["by-hand.example"], UID)
         self.assertEqual(sorted(b.blocked()["names"]), ["by-hand.example", "www.by-hand.example"])
         self.assertEqual(b.listing()["autoDomains"], 1)
@@ -142,7 +140,7 @@ class WithHandBlocks(unittest.TestCase):
 class Durable(unittest.TestCase):
     def test_list_is_back_after_restart_and_after_a_wiped_hosts_file(self):
         b = fresh_blocker()
-        b.autoadd(["adult-nine.example"], UID)
+        b.autoadd("porn", ["adult-nine.example"], UID)
         restarted = hb.Blocker()
         with open(hb.HOSTS, "w") as fh:
             fh.write("")
@@ -153,8 +151,8 @@ class Durable(unittest.TestCase):
 
     def test_names_stay_blocked_when_the_switch_field_is_lost(self):
         b = fresh_blocker()
-        b.autoadd(["adult-ten.example"], UID)
-        del b.state["autoblock"]
+        b.autoadd("porn", ["adult-ten.example"], UID)
+        b.state["groups"] = {}
         hb.save_state(b.state)
         restarted = hb.Blocker()
         with open(hb.HOSTS, "w") as fh:
@@ -181,7 +179,7 @@ class Durable(unittest.TestCase):
     def test_full_size_list(self):
         b = fresh_blocker()
         names = ["n%05d.bulk.example" % i for i in range(80000)]
-        resp = b.autoadd(names, UID)
+        resp = b.autoadd("porn", names, UID)
         self.assertEqual(resp["added"], 80000)
         self.assertEqual(hb.load_auto(), sorted(names))
         with open(hb.HOSTS, "w") as fh:

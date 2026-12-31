@@ -4,7 +4,7 @@
 set -eu
 HERE="$(cd "$(dirname "$0")" && pwd)"
 EXT_ID="$(cat "$HERE/../extension/EXTENSION_ID")"
-chmod +x "$HERE/hostblock_host.py"
+[ -x "$HERE/hostblock_host.py" ] || chmod +x "$HERE/hostblock_host.py"
 SUP="$HOME/Library/Application Support"
 [ $# -gt 0 ] || set -- "$SUP/net.imput.helium/NativeMessagingHosts" "$SUP/Google/Chrome/NativeMessagingHosts"
 for DIR in "$@"; do
