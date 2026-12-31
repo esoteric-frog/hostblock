@@ -6,12 +6,13 @@ func check(_ ok: Bool, _ what: String) {
     if !ok { print("FAIL: \(what)"); exit(1) }
 }
 
-let board = NSPasteboard(name: NSPasteboard.Name("hostblock-test"))
-board.clearContents()
-board.setString("https://example.com/page", forType: .string)
-
+/// Pastes a fixed text. macOS turns Paste off when the clipboard is empty, as on
+/// a CI machine, so this editor always allows it.
 final class Editor: NSTextView {
-    override func paste(_ sender: Any?) { _ = readSelection(from: board) }
+    override func paste(_ sender: Any?) { string = "https://example.com/page" }
+    override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        item.action == #selector(NSText.paste(_:)) || super.validateUserInterfaceItem(item)
+    }
 }
 final class TestApp: NSApplication {
     var window: NSWindow?
